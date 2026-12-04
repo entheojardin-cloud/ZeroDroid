@@ -59,7 +59,7 @@ class NfcViewModel @Inject constructor(
         viewModelScope.launch {
             nfcTagBus.tagFlow.collect { tag ->
                 lastTag = tag
-                val tagInfo = nfcTagManager.parseTag(tag)
+                val tagInfo = withContext(Dispatchers.IO) { nfcTagManager.parseTag(tag) }
                 repository.saveTag(tagInfo)
 
                 when (_state.value.tab) {
