@@ -8,6 +8,7 @@ import android.nfc.tech.MifareClassic
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.Ndef
 import android.nfc.tech.NfcA
+import android.nfc.tech.NfcV
 import android.util.Log
 
 class NfcTagManager {
@@ -33,12 +34,26 @@ class NfcTagManager {
             Log.d(TAG, "Tag does not support NFC-A (no ATQA/SAK)", e)
         }
 
+        var inspection = if ("NfcV" in techList) NfcInspectionDecoder.iso15693(tag.id) else NfcInspection()
+        NfcV.get(tag)?.let { v ->
+            inspection = inspection.copy(dsfid = NfcInspectionDecoder.hex(v.dsfId), responseFlags = NfcInspectionDecoder.hex(v.responseFlags))
+        }
         val ndefMessages = try {
             val ndef = Ndef.get(tag)
-            ndef?.connect()
-            val msg = ndef?.ndefMessage
-            ndef?.close()
-            msg?.let { NdefParser.parse(it) } ?: emptyList()
+            if (ndef == null) emptyList() else {
+                try {
+                    ndef.connect()
+                    inspection = inspection.copy(ndefCapacity = ndef.maxSize, ndefWritable = ndef.isWritable)
+                    val msg = ndef.ndefMessage
+                    if (msg == null) emptyList() else {
+                        val bytes = msg.toByteArray()
+                        inspection = inspection.copy(ndefByteCount = bytes.size, ndefPreviewHex = NfcInspectionDecoder.previewHex(bytes), ndefPreviewAscii = NfcInspectionDecoder.previewAscii(bytes))
+                        NdefParser.parse(msg)
+                    }
+                } finally {
+                    runCatching { ndef.close() }
+                }
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to read NDEF messages from tag", e)
             emptyList()
@@ -50,7 +65,8 @@ class NfcTagManager {
             atqa = atqa,
             sak = sak,
             tagType = tagType,
-            ndefMessages = ndefMessages
+            ndefMessages = ndefMessages,
+            inspection = inspection
         )
     }
 
