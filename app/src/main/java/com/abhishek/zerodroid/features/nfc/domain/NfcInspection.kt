@@ -12,7 +12,9 @@ data class NfcInspection(
     val ndefWritable: Boolean? = null,
     val ndefByteCount: Int? = null,
     val ndefPreviewHex: String? = null,
-    val ndefPreviewAscii: String? = null
+    val ndefPreviewAscii: String? = null,
+    val systemInfo: NfcVSystemInfo? = null,
+    val systemInfoStatus: String? = null
 )
 
 internal object NfcInspectionDecoder {
