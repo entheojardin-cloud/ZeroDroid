@@ -11,6 +11,9 @@ import com.abhishek.zerodroid.core.di.NfcTagBus
 import com.abhishek.zerodroid.features.nfc.data.NfcRepository
 import com.abhishek.zerodroid.features.nfc.domain.MifareClassicReader
 import com.abhishek.zerodroid.features.nfc.domain.NfcState
+import com.abhishek.zerodroid.features.nfc.domain.NdefEditor
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.abhishek.zerodroid.features.nfc.domain.NfcTab
 import com.abhishek.zerodroid.features.nfc.service.ZeroDroidHceService
 import com.abhishek.zerodroid.features.nfc.domain.NfcTagManager
@@ -49,6 +52,9 @@ class NfcViewModel @Inject constructor(
     val state: StateFlow<NfcState> = _state.asStateFlow()
 
     private var lastTag: Tag? = null
+    private val editorMutex = Mutex()
+    private var editorBackup: NdefMessage? = null
+    private var backupUid: ByteArray? = null
 
     init {
         viewModelScope.launch {
@@ -58,8 +64,15 @@ class NfcViewModel @Inject constructor(
         }
         viewModelScope.launch {
             nfcTagBus.tagFlow.collect { tag ->
-                lastTag = tag
-                val tagInfo = withContext(Dispatchers.IO) { nfcTagManager.parseTag(tag) }
+                val tagInfo = editorMutex.withLock {
+                    lastTag = null
+                    _state.value = _state.value.copy(lastTag = null)
+                    val info = withContext(Dispatchers.IO) { nfcTagManager.parseTag(tag) }
+                    lastTag = tag
+                    if (backupUid?.contentEquals(tag.id) != true) { editorBackup = null; backupUid = null }
+                    _state.value = _state.value.copy(lastTag = info, editorBackupAvailable = editorBackup != null, writeResult = null)
+                    info
+                }
                 repository.saveTag(tagInfo)
 
                 when (_state.value.tab) {
@@ -147,24 +160,50 @@ class NfcViewModel @Inject constructor(
         return true
     }
 
-    fun writeText(text: String) {
-        val tag = lastTag
-        if (tag == null) {
-            _state.value = _state.value.copy(writeResult = WriteResult.Error("No tag present. Tap a tag first."))
+    fun writeText(text: String) = editRecord(text, false)
+    fun writeUri(uri: String) = editRecord(uri, true)
+
+    private fun editRecord(value: String, url: Boolean) {
+        val message = runCatching { NdefEditor.message(value, url) }.getOrElse {
+            _state.value = _state.value.copy(writeResult = WriteResult.Error("Invalid text or HTTP(S) URL."))
             return
         }
-        val result = nfcTagManager.writeNdefText(tag, text)
-        _state.value = _state.value.copy(writeResult = result)
+        runEditor(message, restoring = false)
     }
 
-    fun writeUri(uri: String) {
-        val tag = lastTag
-        if (tag == null) {
-            _state.value = _state.value.copy(writeResult = WriteResult.Error("No tag present. Tap a tag first."))
-            return
+    fun restoreNdefBackup() {
+        val message = editorBackup ?: return
+        if (lastTag?.id?.let { backupUid?.contentEquals(it) } != true) return
+        runEditor(message, restoring = true)
+    }
+
+    private fun runEditor(message: NdefMessage, restoring: Boolean) {
+        val tag = lastTag ?: return
+        if (_state.value.editorBusy || _state.value.tab != NfcTab.WRITE) return
+        _state.value = _state.value.copy(editorBusy = true, writeResult = null)
+        viewModelScope.launch {
+            try {
+                editorMutex.withLock {
+                    if (lastTag !== tag || _state.value.tab != NfcTab.WRITE) {
+                        _state.value = _state.value.copy(writeResult = WriteResult.Error("Tag changed. Review again."))
+                        return@withLock
+                    }
+                    val outcome = withContext(Dispatchers.IO) { NdefEditor.replace(tag, message) }
+                    if (!restoring && outcome.previous != null) {
+                        editorBackup = outcome.previous
+                        backupUid = tag.id.copyOf()
+                    }
+                    if (restoring && outcome.result == WriteResult.Success) {
+                        editorBackup = null
+                        backupUid = null
+                    }
+                    val info = withContext(Dispatchers.IO) { nfcTagManager.parseTag(tag) }
+                    _state.value = _state.value.copy(writeResult = outcome.result, lastTag = info, editorBackupAvailable = editorBackup != null)
+                }
+            } finally {
+                _state.value = _state.value.copy(editorBusy = false)
+            }
         }
-        val result = nfcTagManager.writeNdefUri(tag, uri)
-        _state.value = _state.value.copy(writeResult = result)
     }
 
     fun clearHistory() {
@@ -177,7 +216,11 @@ class NfcViewModel @Inject constructor(
 
     /** Debug-only: replaces live state with [DemoData] so the populated UI can be verified without hardware. */
     private fun loadDemoData() {
+        lastTag = null
+        editorBackup = null
+        backupUid = null
         _state.value = _state.value.copy(
+            editorBackupAvailable = false,
             isNfcAvailable = true,
             isNfcEnabled = true,
             lastTag = DemoData.nfcTag,
