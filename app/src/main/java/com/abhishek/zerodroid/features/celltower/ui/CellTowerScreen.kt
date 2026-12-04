@@ -45,6 +45,7 @@ import com.abhishek.zerodroid.core.ui.zd.ZdToolScanBar
 import com.abhishek.zerodroid.features.celltower.domain.AlertSeverity
 import com.abhishek.zerodroid.features.celltower.domain.AlertType
 import com.abhishek.zerodroid.features.celltower.domain.CellTowerInfo
+import com.abhishek.zerodroid.features.celltower.domain.CellSignalDiagnostics
 import com.abhishek.zerodroid.features.celltower.domain.CellType
 import com.abhishek.zerodroid.features.celltower.domain.ImsiCatcherAlert
 import com.abhishek.zerodroid.features.celltower.viewmodel.CellTowerViewModel
@@ -81,9 +82,9 @@ private fun AlertSeverity.zd(): ZdSeverity = when (this) {
 
 /** The IMSI-catcher indicators explained on screen, keyed to the analyzer's alert types. */
 private val indicators = listOf(
-    AlertType.LAC_CHANGE to "Area code change without moving",
+    AlertType.LAC_CHANGE to "Observed area code change",
     AlertType.SIGNAL_SPIKE to "Sudden signal jump (>20 dB)",
-    AlertType.FORCED_2G_DOWNGRADE to "Forced 2G downgrade",
+    AlertType.FORCED_2G_DOWNGRADE to "Observed transition to 2G",
     AlertType.UNKNOWN_CELL to "Unknown cell identity"
 )
 
@@ -115,7 +116,7 @@ private fun CellTowerContent(viewModel: CellTowerViewModel) {
                 iconTint = ZdColors.Accent,
                 iconBackground = ZdColors.AccentBg,
                 title = "Which tower is your phone talking to?",
-                body = state.error ?: "Shows the cell you’re registered on, its neighbours, and signs of an IMSI catcher: fake towers that pull phones down to 2G.",
+                body = state.error ?: "Shows the cell you’re registered on, its neighbours, and changes in network measurements. These observations cannot identify an IMSI catcher by themselves.",
                 primaryAction = "Start monitoring" to viewModel::startMonitoring,
                 primaryIcon = ZdIcons.Play
             )
@@ -172,15 +173,15 @@ private fun CellTowerContent(viewModel: CellTowerViewModel) {
                     ZdListCard(state.neighbors) { n ->
                         ZdListRow(
                             title = listOfNotNull(n.pci?.let { "PCI $it" }, n.cid?.let { "CID $it" }).joinToString(" · ").ifEmpty { n.type.displayName },
-                            subtitle = listOfNotNull(n.arfcn?.let { "ARFCN $it" }, n.carrierName).joinToString(" · ").ifEmpty { null },
+                            subtitle = listOfNotNull(n.arfcn?.let { "ARFCN $it" }, n.carrierName, n.bands.takeIf { it.isNotEmpty() }?.joinToString(", ") { if (n.type == CellType.NR) "n$it" else "B$it" }).joinToString(" · ").ifEmpty { null },
                             leading = { GenerationTag(n.type) },
-                            trailing = { Text("${n.rssi}", style = ZdType.Label, color = ZdColors.Text2) }
+                            trailing = { Text(if (CellSignalDiagnostics.validPower(n.rssi)) "${n.rssi} dBm" else "—", style = ZdType.Label, color = ZdColors.Text2) }
                         )
                     }
                 }
             }
             item {
-                ZdFootnote("These are indicators, not proof: moving between coverage areas can look similar. Repeated events while standing still matter most.")
+                ZdFootnote("Android exposes a limited, sometimes cached cell list. Entries are cells or sectors, not verified physical tower locations. Changes can be normal; these observations do not establish surveillance.")
             }
         }
     }
@@ -210,8 +211,14 @@ private fun ServingCellCard(cell: CellTowerInfo) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            Text("${cell.rssi} dBm", style = ZdType.Heading, color = ZdColors.Text)
+            Text(if (CellSignalDiagnostics.validPower(cell.rssi)) "${cell.rssi} dBm" else "Unavailable", style = ZdType.Heading, color = ZdColors.Text)
         }
+        Text(CellSignalDiagnostics.metric(cell.type) + (CellSignalDiagnostics.quality(cell.type, cell.rssi)?.let { " · $it (approx.)" } ?: ""), style = ZdType.Caption, color = ZdColors.Text2)
+        if (cell.bands.isNotEmpty()) ZdStat("Reported bands", cell.bands.joinToString(", ") { if (cell.type == CellType.NR) "n$it" else "B$it" })
+        cell.bandwidthKhz?.takeIf { it > 0 }?.let { ZdStat("Channel bandwidth", "${it / 1000.0} MHz") }
+        if (cell.type == CellType.NR) cell.arfcn?.let { CellSignalDiagnostics.nrReferenceMhz(it)?.let { mhz -> ZdStat("NR reference frequency", "%.3f MHz".format(mhz)) } }
+        cell.snr?.let { ZdStat(if (cell.type == CellType.NR) "SS-SINR" else "RSSNR", "$it dB") }
+        cell.measurementAgeMs?.let { ZdStat("Measurement age", "${it / 1000}s") }
         Row {
             ZdStat(if (cell.type == CellType.LTE || cell.type == CellType.NR) "TAC" else "LAC", cell.lac?.toString() ?: "—", Modifier.weight(1f))
             ZdStat("Cell ID", cell.cid?.toString() ?: "—", Modifier.weight(1f))
@@ -223,9 +230,10 @@ private fun ServingCellCard(cell: CellTowerInfo) {
         if (cell.rsrq != null || cell.timingAdvance != null) {
             Row {
                 ZdStat("RSRQ", cell.rsrq?.let { "$it dB" } ?: "—", Modifier.weight(1f))
-                ZdStat("Distance (TA)", cell.distanceMeters?.let { "~$it m" } ?: "—", Modifier.weight(1f))
+                ZdStat("Approx. range (TA)", cell.distanceMeters?.let { "~$it m" } ?: "—", Modifier.weight(1f))
             }
         }
+        if (cell.distanceMeters != null) Text("Timing advance is an approximate propagation range, not a tower location.", style = ZdType.Caption, color = ZdColors.Text2)
     }
 }
 
