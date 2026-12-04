@@ -57,3 +57,11 @@ then attaches the APK to the GitHub Release for the pushed tag:
 - `RELEASE_KEY_PASSWORD`
 
 Cut a release by pushing a `v*` tag (e.g. `git tag v1.2.0 && git push origin v1.2.0`).
+
+## ZeroDroid 2.0 in-app updates (alpha channel)
+
+The zerodroid-2.0 branch uses .github/workflows/zerodroid-updates.yml. After a version bump, it tests, signs, verifies and publishes a direct APK plus update.json to GitHub Releases. It skips publication if any signing secret is missing or the version already exists. Do not reuse an existing release version or rotate the key casually. The alpha channel uses GitHub's latest published release (not a GitHub prerelease), clearly marked experimental in its title/notes.
+
+Configure the four repository Actions secrets listed above using GitHub Settings > Secrets and variables > Actions. Keep a separate offline backup of the original keystore and credentials. Never paste passwords or keystore contents into chat or commit them to Git. Use the same key for every update. After setup, run the signed-updates workflow on zerodroid-2.0 (or push a version bump). A debug installation may be signed differently: export important records before any uninstall, and only migrate once the signed APK is available. Android may require approval for each install. No silent installs, automatic background downloads, or device administrator permissions are used.
+
+Settings > Updates checks the public release endpoint, downloads the APK, checks SHA-256, application ID, increasing version code and the installed signing identity, and opens Android's installer. No GitHub account/token is needed on the device. The install source permission is requested only when the user taps Download and install. The auto-check preference is off by default and checks when Settings opens. If no release exists, a network error occurs, or the signing identity differs, the updater does not install anything.
