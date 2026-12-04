@@ -82,7 +82,7 @@ internal object UpdateClient {
     }
 
     @Suppress("DEPRECATION")
-    fun download(context: Context, release: Release): File {
+    fun download(context: Context, release: Release, onProgress: (Int) -> Unit = {}): File {
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }
         val file = File(directory, "update.apk")
         file.delete()
@@ -90,6 +90,8 @@ internal object UpdateClient {
         val c = connection(release.apkUrl)
         try {
             require(c.responseCode == 200) { "APK download failed" }
+            val length = c.contentLengthLong
+            var reported = -1
             c.inputStream.use { input ->
                 file.outputStream().use { output ->
                     val buffer = ByteArray(65536)
@@ -101,6 +103,10 @@ internal object UpdateClient {
                         require(total <= LIMIT) { "APK exceeds download limit" }
                         digest.update(buffer, 0, n)
                         output.write(buffer, 0, n)
+                        if (length > 0) {
+                            val percent = (total * 100 / length).toInt().coerceIn(0, 100)
+                            if (percent != reported) { reported = percent; onProgress(percent) }
+                        }
                     }
                 }
             }
