@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.abhishek.zerodroid.BuildConfig
 import com.abhishek.zerodroid.core.alerts.AlertSeverity
 import com.abhishek.zerodroid.core.prefs.LastUsedFeature
 import com.abhishek.zerodroid.core.ui.zd.ZdButton
@@ -63,12 +64,21 @@ fun DashboardScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        ZdHeader(path = "/zerodroid · ${viewModel.deviceInfo.model}", title = "Home") {
+        ZdHeader(path = "Hardware lab · ${viewModel.deviceInfo.model}", title = "ZeroDroid 2.0") {
             ZdIconButton(ZdIcons.Search, contentDescription = "Search everything", onClick = onSearch)
             ZdIconButton(ZdIcons.Settings, contentDescription = "Settings", onClick = onSettings)
         }
 
         ZdScreenColumn(spacing = 20.dp) {
+            ZdSectionLabel("Quick tools", actionLabel = "All tools", onAction = { onNavigate(ZeroDroidScreen.Tools.route) })
+            val quickRoutes = listOf(ZeroDroidScreen.Nfc.route, ZeroDroidScreen.Wifi.route, ZeroDroidScreen.Ble.route, ZeroDroidScreen.CellTower.route, ZeroDroidScreen.Gps.route, ZeroDroidScreen.Usb.route)
+            quickRoutes.mapNotNull { ToolCatalog.forRoute(it) }.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { tool -> PinnedTile(tool, Modifier.weight(1f)) { openTool(tool) } }
+                    if (row.size == 1) Column(Modifier.weight(1f)) {}
+                }
+            }
+
             ThreatStatusCard(
                 summary = summary,
                 onRunSweep = { onNavigate(ZeroDroidScreen.Sweep.route) },
@@ -108,7 +118,7 @@ fun DashboardScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ZdSectionLabel(
-                    "This phone",
+                    "Device capabilities",
                     actionLabel = if (showHardware) "Hide" else "Details",
                     onAction = { showHardware = !showHardware }
                 )
@@ -136,6 +146,7 @@ fun DashboardScreen(
                     }
                 }
             }
+            Text("ZeroDroid 2.0 · ${BuildConfig.VERSION_NAME}", modifier = Modifier.align(Alignment.CenterHorizontally), style = ZdType.Caption, color = ZdColors.Text3)
         }
     }
 }
@@ -155,12 +166,12 @@ private fun ThreatStatusCard(
         null -> ZdColors.Accent to ZdColors.AccentBg
     }
     val title = when (summary.total) {
-        0 -> "All clear"
+        0 -> "No alerts recorded"
         1 -> "1 open alert"
         else -> "${summary.total} open alerts"
     }
     val detail = if (summary.total == 0) {
-        "Nothing flagged yet. Run a sweep to check the room you’re in."
+        "No alerts recorded yet. This does not establish that the environment is safe."
     } else {
         listOfNotNull(summary.breakdown, summary.latestTimestamp?.let { "latest ${formatAgo(it)}" }).joinToString(" · ")
     }
