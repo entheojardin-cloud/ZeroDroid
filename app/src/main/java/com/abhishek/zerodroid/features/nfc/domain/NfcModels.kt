@@ -21,7 +21,7 @@ enum class NdefContentType {
     URI, TEXT, MIME, SMART_POSTER, WIFI, VCARD, UNKNOWN
 }
 
-enum class NfcTab(val label: String) { READ("Read"), WRITE("Write"), MIFARE("MIFARE"), EMULATE("Emulate") }
+enum class NfcTab(val label: String) { READ("Read"), WRITE("Editor"), MIFARE("MIFARE"), EMULATE("Emulate") }
 
 data class NfcState(
     val isNfcAvailable: Boolean = false,
@@ -37,7 +37,9 @@ data class NfcState(
     val customKeys: List<ByteArray> = emptyList(),
     /** What this phone serves when another reader taps it (HCE Type 4 tag). */
     val emulatedPayload: String = "ZeroDroid HCE",
-    val emulatedIsUrl: Boolean = false
+    val emulatedIsUrl: Boolean = false,
+    val editorBusy: Boolean = false,
+    val editorBackupAvailable: Boolean = false
 ) {
     val writeMode: Boolean get() = tab == NfcTab.WRITE
 }
