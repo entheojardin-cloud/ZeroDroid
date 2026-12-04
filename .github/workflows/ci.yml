@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, zerodroid-2.0]
   pull_request:
     branches: [main, develop]
 
@@ -52,3 +52,10 @@ jobs:
           name: test-report
           path: app/build/reports/tests/
           if-no-files-found: ignore
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ZeroDroid-2.0-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
