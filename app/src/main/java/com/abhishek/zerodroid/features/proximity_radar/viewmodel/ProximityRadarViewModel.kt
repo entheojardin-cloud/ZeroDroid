@@ -50,17 +50,17 @@ class ProximityRadarViewModel @Inject constructor(
         bleDevices.clear()
         wifiDevices.clear()
 
-        _state.value = RadarState(isScanning = true)
+        _state.value = RadarState(isScanning = true, bleStatus = "Scanning (30s)", wifiStatus = "Requesting scan results")
 
         bleScanJob = viewModelScope.launch {
             bleScanner.scan()
                 .catch { e ->
                     _state.value = _state.value.copy(
-                        error = "BLE scan error: ${e.message}"
+                        bleStatus = "Unavailable or scan failed"
                     )
                 }
                 .collect { devices ->
-                    devices.forEach { ble ->
+                    devices.filter { ProximityCalculator.validRssi(it.rssi) }.forEach { ble ->
                         val category = ProximityCalculator.classifyBleDevice(ble.serviceUuids)
                         val distance = ProximityCalculator.estimateDistance(ble.rssi)
                         bleDevices[ble.address] = RadarDevice(
@@ -76,17 +76,20 @@ class ProximityRadarViewModel @Inject constructor(
                     }
                     mergeAndUpdateState()
                 }
+            if (_state.value.bleStatus == "Scanning (30s)") _state.value = _state.value.copy(bleStatus = "Scan ended; results retained")
         }
 
         wifiScanJob = viewModelScope.launch {
             wifiScanner.scan()
                 .catch { e ->
                     _state.value = _state.value.copy(
-                        error = "WiFi scan error: ${e.message}"
+                        wifiStatus = "Unavailable or scan failed"
                     )
                 }
                 .collect { accessPoints ->
-                    accessPoints.forEach { ap ->
+                    wifiDevices.clear()
+                    _state.value = _state.value.copy(wifiStatus = "Latest Android results (may be cached)")
+                    accessPoints.filter { ProximityCalculator.validRssi(it.rssi) }.forEach { ap ->
                         val distance = ProximityCalculator.estimateDistance(ap.rssi, txPower = -40)
                         wifiDevices[ap.bssid] = RadarDevice(
                             id = ap.bssid,
@@ -96,7 +99,9 @@ class ProximityRadarViewModel @Inject constructor(
                             estimatedDistanceM = distance,
                             angle = ProximityCalculator.stableAngle(ap.bssid),
                             lastSeen = System.currentTimeMillis(),
-                            signalPercent = ap.signalPercent
+                            signalPercent = ap.signalPercent,
+                            frequencyMhz = ap.frequency,
+                            channel = ap.channel
                         )
                     }
                     mergeAndUpdateState()
@@ -109,12 +114,12 @@ class ProximityRadarViewModel @Inject constructor(
         wifiScanJob?.cancel()
         bleScanJob = null
         wifiScanJob = null
-        _state.value = _state.value.copy(isScanning = false)
+        _state.value = _state.value.copy(isScanning = false, wifiStatus = "Stopped; results retained", bleStatus = "Stopped; results retained")
     }
 
     private fun mergeAndUpdateState() {
         val allDevices = (bleDevices.values + wifiDevices.values)
-            .sortedBy { it.estimatedDistanceM }
+            .sortedByDescending { it.rssi }
 
         val nearest = allDevices.firstOrNull()
         val scanRadius = ProximityCalculator.autoScanRadius(allDevices)
@@ -144,7 +149,10 @@ class ProximityRadarViewModel @Inject constructor(
             devices = demo,
             wifiCount = demo.count { it.category == DeviceCategory.WIFI_AP },
             bleCount = demo.count { it.category != DeviceCategory.WIFI_AP },
-            nearestDevice = demo.minByOrNull { it.estimatedDistanceM },
+            nearestDevice = demo.maxByOrNull { it.rssi },
+            demo = true,
+            wifiStatus = "Demo data",
+            bleStatus = "Demo data",
             error = null
         )
     }
