@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.abhishek.zerodroid.features.celltower.domain.CellTowerAnalyzer
 import com.abhishek.zerodroid.features.celltower.domain.CellTowerState
+import com.abhishek.zerodroid.features.celltower.domain.CellSignalDiagnostics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,11 +31,12 @@ class CellTowerViewModel @Inject constructor(
 
     fun startMonitoring() {
         if (monitorJob?.isActive == true) return
+        signalHistory.clear()
         monitorJob = viewModelScope.launch {
             analyzer.monitor()
                 .catch { e -> _state.value = _state.value.copy(error = e.message, isMonitoring = false) }
                 .collect { state ->
-                    state.currentCell?.let { cell ->
+                    state.currentCell?.takeIf { CellSignalDiagnostics.validPower(it.rssi) }?.let { cell ->
                         signalHistory.add(cell.rssi)
                         if (signalHistory.size > 60) signalHistory.removeAt(0)
                     }
