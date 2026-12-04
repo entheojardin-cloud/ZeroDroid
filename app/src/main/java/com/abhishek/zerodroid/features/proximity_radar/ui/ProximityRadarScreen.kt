@@ -7,6 +7,21 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import com.abhishek.zerodroid.core.ui.zd.ZdButton
+import com.abhishek.zerodroid.core.ui.zd.ZdStat
+import com.abhishek.zerodroid.core.ui.zd.ZdChip
+import com.abhishek.zerodroid.features.proximity_radar.domain.ProximityCalculator
+import com.abhishek.zerodroid.features.proximity_radar.domain.RadarDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,11 +95,11 @@ import java.util.Locale
 fun ProximityRadarScreen(
     viewModel: ProximityRadarViewModel = hiltViewModel()
 ) {
-    val combinedPermissions = (PermissionUtils.blePermissions() + PermissionUtils.wifiPermissions()).distinct()
+    val combinedPermissions = PermissionUtils.wifiPermissions()
 
     PermissionGate(
         permissions = combinedPermissions,
-        rationale = "Bluetooth and WiFi permissions are needed to detect nearby wireless devices."
+        rationale = "Android requires location permission to display WiFi scan results."
     ) {
         ProximityRadarContent(viewModel = viewModel)
     }
@@ -97,6 +112,17 @@ fun ProximityRadarScreen(
 @Composable
 private fun ProximityRadarContent(viewModel: ProximityRadarViewModel) {
     val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var filter by rememberSaveable { mutableStateOf("All") }
+    val blePermissions = PermissionUtils.blePermissions()
+    var bleAllowed by rememberSaveable { mutableStateOf(blePermissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) }
+    val requestBle = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        bleAllowed = blePermissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+        if (bleAllowed && state.isScanning) viewModel.startScan()
+    }
+    val visible = state.devices.filter { filter == "All" || (filter == "WiFi" && it.category == DeviceCategory.WIFI_AP) || (filter == "BLE" && it.category != DeviceCategory.WIFI_AP) }
+    val display = state.copy(devices = visible, nearestDevice = visible.maxByOrNull { it.rssi })
 
     HardwareLifecycleEffect(
         isActive = state.isScanning,
@@ -109,8 +135,8 @@ private fun ProximityRadarContent(viewModel: ProximityRadarViewModel) {
             running = state.isScanning,
             onStart = viewModel::startScan,
             onStop = viewModel::stopScan,
-            runningNote = "BLE + WiFi · ${state.devices.size} devices",
-            idleNote = if (state.devices.isEmpty()) "Hold the phone still while it runs" else "Results kept"
+            runningNote = if (state.demo) "Demo data" else "WiFi + optional BLE · ${state.devices.size} signals",
+            idleNote = if (state.demo) "Demo data — not a real scan" else if (state.devices.isEmpty()) "Start a scan to see reported signals" else "Results retained, not live"
         )
 
         LazyColumn(
@@ -119,44 +145,59 @@ private fun ProximityRadarContent(viewModel: ProximityRadarViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             state.error?.let { item { ZdFootnote(it, icon = ZdIcons.Warning) } }
-            item { RadarView(state = state) }
+            item {
+                ZdCard {
+                    ZdStat("WiFi source", state.wifiStatus)
+                    ZdStat("BLE source", if (bleAllowed) state.bleStatus else "Permission not granted")
+                    if (!bleAllowed) ZdButton("Enable optional Bluetooth scan", onClick = { requestBle.launch(blePermissions.toTypedArray()) })
+                    if (state.demo) Text("DEMO DATA — not measured", style = ZdType.Label, color = ZdColors.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("All", "WiFi", "BLE").forEach { label -> ZdChip(label, selected = filter == label, onClick = { filter = label }) }
+                    }
+                }
+            }
+            item { RadarView(state = display, onSelect = { selectedId = it.id }) }
+            visible.firstOrNull { it.id == selectedId }?.let { device ->
+                item { SignalDetails(device, state.demo) }
+            }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ZdTag("BLE ${state.bleCount}", color = ZdColors.Info, background = ZdColors.InfoBg, border = ZdColors.InfoBorder)
                     ZdTag("WiFi ${state.wifiCount}", color = ZdColors.Accent, background = ZdColors.AccentBg, border = ZdColors.AccentBorder)
-                    Text("scale ${state.scanRadius.toInt()} m", style = ZdType.Path, color = ZdColors.Text3, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                    Text("RSSI scale", style = ZdType.Path, color = ZdColors.Text3, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
                 }
             }
-            if (state.devices.isEmpty()) {
+            if (visible.isEmpty()) {
                 item {
                     ZdStatePanel(
                         kicker = if (state.isScanning) "Scanning" else "Ready",
                         icon = ZdIcons.Sweep,
                         iconTint = ZdColors.Accent,
                         iconBackground = ZdColors.AccentBg,
-                        title = "What’s close to you right now?",
-                        body = "Plots nearby WiFi and Bluetooth devices by estimated distance. The closer to the centre, the stronger the signal.",
+                        title = "Which signals are reported?",
+                        body = "Displays reported WiFi and Bluetooth signal strength. The centre means stronger RSSI, not physical proximity.",
                         primaryAction = if (state.isScanning) null else "Start scan" to viewModel::startScan,
                         primaryIcon = ZdIcons.Play,
                         fullScreen = false
                     )
                 }
             } else {
-                item { ZdSectionLabel("Closest", trailingText = "${state.devices.size}") }
+                item { ZdSectionLabel("Reported signals", trailingText = "${visible.size}") }
                 item {
-                    ZdListCard(state.devices.sortedBy { it.estimatedDistanceM }) { device ->
+                    ZdListCard(visible.sortedByDescending { it.rssi }) { device ->
                         ZdListRow(
                             title = device.name,
-                            subtitle = "${device.category.label()} · ~${formatMeters(device.estimatedDistanceM)}",
+                            subtitle = "${device.category.label()} · ${device.rssi} dBm",
+                            onClick = { selectedId = device.id },
                             leading = { ZdSignal(device.rssi) },
                             trailing = if (device.id == state.nearestDevice?.id) {
-                                { ZdTag("NEAREST", color = ZdColors.Accent, background = ZdColors.AccentBg, border = ZdColors.AccentBorder) }
+                                { ZdTag("STRONGEST", color = ZdColors.Accent, background = ZdColors.AccentBg, border = ZdColors.AccentBorder) }
                             } else null
                         )
                     }
                 }
             }
-            item { ZdFootnote("Angles are fixed per device so dots don’t jump; only distance is measured.") }
+            item { ZdFootnote("Angles are arbitrary visual positions. RSSI is not distance or direction. WiFi results may be cached; BLE scans are time limited.") }
         }
     }
 }
@@ -175,7 +216,7 @@ private fun formatMeters(m: Float): String = if (m < 10f) String.format(Locale.U
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun RadarView(state: RadarState) {
+private fun RadarView(state: RadarState, onSelect: (RadarDevice) -> Unit) {
     val infiniteTransition = rememberInfiniteTransition(label = "radarSweep")
 
     val sweepAngle by infiniteTransition.animateFloat(
@@ -212,10 +253,17 @@ private fun RadarView(state: RadarState) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp)
+                    .pointerInput(state.devices) {
+                        detectTapGestures { tap ->
+                            val radius = min(size.width, size.height) / 2f
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val closest = state.devices.minByOrNull { device -> (dotPosition(device, center, radius) - tap).getDistance() }
+                            if (closest != null && (dotPosition(closest, center, radius) - tap).getDistance() <= 24.dp.toPx()) onSelect(closest)
+                        }
+                    }
             ) {
                 val canvasCenter = center
                 val radius = min(size.width, size.height) / 2f
-                val scanRadius = state.scanRadius
 
                 // -- Background circle -------------------------------------------
                 drawCircle(
@@ -237,7 +285,7 @@ private fun RadarView(state: RadarState) {
 
                 // -- Range ring distance labels ----------------------------------
                 ringFractions.forEach { fraction ->
-                    val distanceLabel = "${(scanRadius * fraction).toInt()}m"
+                    val distanceLabel = "${(-35 - 70 * fraction).toInt()} dBm"
                     val labelStyle = TextStyle(
                         color = TerminalGreenDim.copy(alpha = 0.5f),
                         fontSize = 9.sp,
@@ -303,15 +351,12 @@ private fun RadarView(state: RadarState) {
 
                 // -- Device dots -------------------------------------------------
                 state.devices.forEach { device ->
-                    val distanceFraction = (device.estimatedDistanceM / scanRadius).coerceIn(0f, 1f)
-                    val deviceRadius = radius * distanceFraction
-                    val angleRad = Math.toRadians(device.angle.toDouble())
-                    val dotX = canvasCenter.x + deviceRadius * cos(angleRad).toFloat()
-                    val dotY = canvasCenter.y + deviceRadius * sin(angleRad).toFloat()
+                    val position = dotPosition(device, canvasCenter, radius)
+                    val dotX = position.x
+                    val dotY = position.y
                     val isNearest = device.id == state.nearestDevice?.id
 
                     val dotColor = when {
-                        device.estimatedDistanceM < 2f -> TerminalAmber
                         device.category == DeviceCategory.WIFI_AP -> TerminalCyan
                         else -> TerminalGreen
                     }
@@ -361,7 +406,7 @@ private fun RadarView(state: RadarState) {
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
-                val youMeasured = textMeasurer.measure("YOU", youStyle)
+                val youMeasured = textMeasurer.measure("RSSI", youStyle)
                 drawText(
                     textLayoutResult = youMeasured,
                     topLeft = Offset(
@@ -381,3 +426,22 @@ private fun RadarView(state: RadarState) {
     }
 }
 
+
+private fun dotPosition(device: RadarDevice, center: Offset, radius: Float): Offset {
+    val r = radius * ProximityCalculator.strengthRadius(device.rssi)
+    val angle = Math.toRadians(device.angle.toDouble())
+    return center + Offset(r * cos(angle).toFloat(), r * sin(angle).toFloat())
+}
+
+@Composable
+private fun SignalDetails(device: RadarDevice, demo: Boolean) {
+    ZdCard {
+        Text(if (demo) "Demo signal details" else "Selected signal", style = ZdType.Label, color = ZdColors.Accent)
+        ZdStat("Type", device.category.label())
+        ZdStat("Name", device.name)
+        ZdStat("Received signal", "${device.rssi} dBm")
+        device.frequencyMhz?.let { ZdStat("Frequency", "$it MHz") }
+        device.channel?.takeIf { it > 0 }?.let { ZdStat("WiFi channel", it.toString()) }
+        Text("Signal strength varies with transmission power, obstacles and interference. Device type and position are not verified.", style = ZdType.Caption, color = ZdColors.Text2)
+    }
+}
