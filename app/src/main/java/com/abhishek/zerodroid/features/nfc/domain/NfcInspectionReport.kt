@@ -1,0 +1,46 @@
+package com.abhishek.zerodroid.features.nfc.domain
+
+import org.json.JSONObject
+
+/** Metadata-only export. Deliberately excludes tag identifiers, payloads and memory contents. */
+internal object NfcInspectionReport {
+    private fun fields(tag: NfcTagInfo): Map<String, Any?> {
+        val i = tag.inspection
+        val s = i.systemInfo
+        return linkedMapOf(
+            "schema_version" to 1,
+            "timestamp_ms" to tag.timestamp,
+            "tag_type" to tag.tagType,
+            "technologies" to tag.techList.joinToString(";"),
+            "frequency_mhz" to 13.56,
+            "manufacturer" to i.manufacturer,
+            "manufacturer_code" to i.manufacturerCode,
+            "product_code" to i.productCode,
+            "system_info_status" to i.systemInfoStatus,
+            "afi" to s?.afi,
+            "dsfid" to s?.dsfid,
+            "ic_reference" to s?.icReference,
+            "block_count" to s?.blockCount,
+            "block_size_bytes" to s?.blockSize,
+            "reported_memory_bytes" to s?.memoryBytes,
+            "ndef_capacity_bytes" to i.ndefCapacity,
+            "ndef_writable" to i.ndefWritable,
+            "ndef_message_bytes" to i.ndefByteCount
+        )
+    }
+
+    fun json(tag: NfcTagInfo): String = JSONObject().apply {
+        fields(tag).forEach { (key, value) -> put(key, value ?: JSONObject.NULL) }
+    }.toString(2)
+
+    fun csv(tag: NfcTagInfo): String {
+        val values = fields(tag)
+        fun cell(value: Any?): String {
+            val raw = value?.toString().orEmpty()
+            val safe = if (value is String && raw.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) "'" + raw else raw
+            return "\"" + safe.replace("\"", "\"\"") + "\""
+        }
+        return values.keys.joinToString(",") { cell(it) } + "\r\n" +
+            values.values.joinToString(",") { cell(it) } + "\r\n"
+    }
+}
