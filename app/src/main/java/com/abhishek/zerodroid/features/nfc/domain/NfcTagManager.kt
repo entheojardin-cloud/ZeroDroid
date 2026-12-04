@@ -59,6 +59,24 @@ class NfcTagManager {
             emptyList()
         }
 
+        NfcV.get(tag)?.let { v ->
+            try {
+                val uid = tag.id
+                if (uid.size == 8 && (uid.last().toInt() and 0xff) == 0xe0) {
+                    v.connect()
+                    val response = v.transceive(byteArrayOf(0x22, 0x2b) + uid)
+                    val result = NfcVSystemInfoDecoder.parse(response, uid)
+                    inspection = inspection.copy(systemInfo = result, systemInfoStatus = if (result != null) "Reported by tag" else "Unsupported or unrecognized response")
+                } else {
+                    inspection = inspection.copy(systemInfoStatus = "Unsupported UID layout")
+                }
+            } catch (e: Exception) {
+                inspection = inspection.copy(systemInfoStatus = "Unavailable — hold tag steady and scan again")
+            } finally {
+                runCatching { v.close() }
+            }
+        }
+
         return NfcTagInfo(
             uid = uid,
             techList = techList,
