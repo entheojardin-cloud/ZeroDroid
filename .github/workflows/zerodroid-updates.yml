@@ -1,0 +1,101 @@
+name: ZeroDroid 2.0 signed updates
+
+on:
+  push:
+    branches: [zerodroid-2.0]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zerodroid-signed-updates
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/zerodroid-2.0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check signing configuration and version
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE: ${{ secrets.RELEASE_STORE_FILE_BASE64 }}
+          STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          [[ "$version" =~ ^2\.0\.0-alpha[0-9]+$ && "$code" =~ ^[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [[ -z "$STORE" || -z "$STORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" ]]; then
+            echo "::notice::Signed updates disabled until owner configures all four release secrets."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif gh release view "v$version" >/dev/null 2>&1; then
+            echo "::notice::Version already published; increment version before publishing another update."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v5
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.gate.outputs.ready == 'true'
+      - name: Test before publishing
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew lint test --console=plain
+      - name: Build with permanent signing key
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          RELEASE_STORE_FILE_BASE64: ${{ secrets.RELEASE_STORE_FILE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export RELEASE_STORE_FILE="$RUNNER_TEMP/zerodroid-release.jks"
+          trap 'rm -f "$RELEASE_STORE_FILE"' EXIT
+          printf '%s' "$RELEASE_STORE_FILE_BASE64" | base64 -d > "$RELEASE_STORE_FILE"
+          keytool -list -keystore "$RELEASE_STORE_FILE" -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
+          ./gradlew assembleRelease --console=plain
+      - name: Verify and prepare update
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+          VERSION_CODE: ${{ steps.gate.outputs.code }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-out
+          cp app/build/outputs/apk/release/app-release.apk release-out/ZeroDroid-update.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs release-out/ZeroDroid-update.apk
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          p = Path("release-out/ZeroDroid-update.apk")
+          Path("release-out/update.json").write_text(json.dumps({
+              "applicationId": "com.zerodroid.v2",
+              "versionName": os.environ["VERSION"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "sha256": hashlib.sha256(p.read_bytes()).hexdigest()
+          }, indent=2))
+          PY
+      - name: Publish tested signed APK
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: |
+          gh release create "v$VERSION" release-out/ZeroDroid-update.apk release-out/update.json \
+            --target "$GITHUB_SHA" --title "ZeroDroid $VERSION" --notes "Experimental alpha build. Android lint, unit tests and signature verification passed." --latest
