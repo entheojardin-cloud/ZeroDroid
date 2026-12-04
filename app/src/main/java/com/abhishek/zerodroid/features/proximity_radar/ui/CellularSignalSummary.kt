@@ -28,7 +28,7 @@ private fun readSummary(context: Context): CellSummary {
     val cells = manager.allCellInfo.orEmpty()
     val registered = cells.filter { it.isRegistered }
     // Only aggregate, no cell identifiers or subscriber data.
-    val powers = if (android.os.Build.VERSION.SDK_INT >= 29) {
+    val powers = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
         registered.map { it.cellSignalStrength.dbm }.filter { it in -160..-20 }
     } else emptyList()
     return CellSummary(cells.size, registered.size, powers.maxOrNull())
