@@ -38,6 +38,16 @@ fun NfcTagCard(
         info.productCode?.let { ZdStat("Product code", "0x$it · exact chip not verified") }
         info.dsfid?.let { ZdStat("Discovery DSFID", "0x$it") }
         info.responseFlags?.let { ZdStat("Discovery response flags", "0x$it") }
+        info.systemInfoStatus?.let { ZdStat("NFC-V system information", it) }
+        info.systemInfo?.let { system ->
+            system.afi?.let { ZdStat("AFI", "0x%02X".format(it)) }
+            system.dsfid?.let { ZdStat("System DSFID", "0x%02X".format(it)) }
+            system.icReference?.let { ZdStat("IC reference", "0x%02X".format(it)) }
+            system.blockCount?.let { ZdStat("Memory blocks", it.toString()) }
+            system.blockSize?.let { ZdStat("Block size", "$it bytes") }
+            system.memoryBytes?.let { ZdStat("Reported block memory", "$it bytes") }
+            Text("Reported geometry is not proof of writable space or unlocked blocks.", style = ZdType.Caption, color = ZdColors.Text2)
+        }
         info.ndefCapacity?.let { ZdStat("NDEF capacity", "$it bytes") }
         info.ndefWritable?.let { ZdStat("NDEF writable", if (it) "Yes" else "No") }
         if (info.ndefCapacity == null && tag.techList.any { it.endsWith("NdefFormatable") }) {
