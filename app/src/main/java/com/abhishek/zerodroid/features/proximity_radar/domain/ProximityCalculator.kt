@@ -18,7 +18,9 @@ data class RadarDevice(
     val estimatedDistanceM: Float,
     val angle: Float,
     val lastSeen: Long,
-    val signalPercent: Int
+    val signalPercent: Int,
+    val frequencyMhz: Int? = null,
+    val channel: Int? = null
 )
 
 data class RadarState(
@@ -28,10 +30,18 @@ data class RadarState(
     val bleCount: Int = 0,
     val nearestDevice: RadarDevice? = null,
     val scanRadius: Float = 30f,
-    val error: String? = null
+    val error: String? = null,
+    val wifiStatus: String = "Not started",
+    val bleStatus: String = "Not started",
+    val demo: Boolean = false
 )
 
 object ProximityCalculator {
+    /** Display strength only; radial position does not represent distance. */
+    fun strengthRadius(dbm: Int): Float = ((-dbm.toFloat() - 35f) / 70f).coerceIn(0.15f, 0.95f)
+
+    fun validRssi(dbm: Int): Boolean = dbm in -127..-1
+
 
     /**
      * Estimate distance from RSSI using the log-distance path loss model.
