@@ -2,6 +2,7 @@ package com.abhishek.zerodroid.features.celltower.domain
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.os.SystemClock
 import android.telephony.CellInfo
 import android.telephony.CellInfoCdma
 import android.telephony.CellInfoGsm
@@ -25,6 +26,7 @@ class CellTowerAnalyzer(
     private var lastLac: Int? = null
     private var lastRssi: Int? = null
     private var lastCellType: CellType? = null
+    private var lastCellId: Long? = null
     private val alerts = mutableListOf<ImsiCatcherAlert>()
 
     @SuppressLint("MissingPermission")
@@ -35,6 +37,7 @@ class CellTowerAnalyzer(
         lastLac = null
         lastRssi = null
         lastCellType = null
+        lastCellId = null
         alerts.clear()
 
         while (true) {
@@ -43,7 +46,14 @@ class CellTowerAnalyzer(
             // cancelled flow, which the Flow contract rejects.
             val state = try {
                 val cellInfos = telephonyManager?.allCellInfo ?: emptyList()
-                val towers = cellInfos.mapNotNull { it.toCellTowerInfo() }
+                val towers = cellInfos.mapNotNull { info ->
+                    info.toCellTowerInfo()?.let { cell ->
+                        val age = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            (SystemClock.elapsedRealtime() - info.timestampMillis).takeIf { it >= 0 }
+                        } else null
+                        cell.copy(measurementAgeMs = age)
+                    }
+                }
                 val current = towers.firstOrNull { it.isRegistered }
                 val neighbors = towers.filter { !it.isRegistered }
 
@@ -69,12 +79,12 @@ class CellTowerAnalyzer(
     private fun checkImsiHeuristics(cell: CellTowerInfo) {
         // LAC change detection
         val currentLac = cell.lac
-        if (currentLac != null && lastLac != null && currentLac != lastLac) {
+        if (currentLac != null && lastLac != null && currentLac != lastLac && lastCellType == cell.type) {
             alerts.add(
                 0,
                 ImsiCatcherAlert(
                     type = AlertType.LAC_CHANGE,
-                    description = "LAC changed from $lastLac to $currentLac without movement",
+                    description = "Area code changed from $lastLac to $currentLac; normal mobility or network changes may explain this",
                     severity = AlertSeverity.MEDIUM
                 )
             )
@@ -84,7 +94,7 @@ class CellTowerAnalyzer(
         // Signal spike detection
         val currentRssi = cell.rssi
         val previousRssi = lastRssi
-        if (previousRssi != null) {
+        if (previousRssi != null && CellSignalDiagnostics.validPower(currentRssi) && lastCellType == cell.type && cell.cid != null && cell.cid == lastCellId) {
             val diff = currentRssi - previousRssi
             if (diff > 20) {
                 alerts.add(
@@ -97,7 +107,7 @@ class CellTowerAnalyzer(
                 )
             }
         }
-        lastRssi = currentRssi
+        lastRssi = currentRssi.takeIf { CellSignalDiagnostics.validPower(it) }
 
         // 2G downgrade detection
         if (lastCellType != null && lastCellType != CellType.GSM && cell.type == CellType.GSM) {
@@ -105,12 +115,13 @@ class CellTowerAnalyzer(
                 0,
                 ImsiCatcherAlert(
                     type = AlertType.FORCED_2G_DOWNGRADE,
-                    description = "Forced downgrade from ${lastCellType?.displayName} to 2G GSM",
+                    description = "Observed transition from ${lastCellType?.displayName} to 2G GSM; cause unknown",
                     severity = AlertSeverity.HIGH
                 )
             )
         }
         lastCellType = cell.type
+        lastCellId = cell.cid
 
         // Keep only last 50 alerts
         while (alerts.size > 50) alerts.removeAt(alerts.lastIndex)
@@ -155,7 +166,8 @@ class CellTowerAnalyzer(
                 lac = cellIdentity.tac.orNullIfUnavailable(),
                 cid = cellIdentity.ci.toLong().orNullIfUnavailable(),
                 rssi = cellSignalStrength.rsrp,
-                arfcn = cellIdentity.earfcn,
+                arfcn = cellIdentity.earfcn.orNullIfUnavailable(),
+                bands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) cellIdentity.bands.filter { it > 0 } else emptyList(),
                 isRegistered = isRegistered,
                 pci = cellIdentity.pci.takeIf { it != UNAVAILABLE },
                 rsrq = cellSignalStrength.rsrq.takeIf { it != UNAVAILABLE },
@@ -188,7 +200,7 @@ class CellTowerAnalyzer(
                 lac = cellIdentity.lac.orNullIfUnavailable(),
                 cid = cellIdentity.cid.toLong().orNullIfUnavailable(),
                 rssi = cellSignalStrength.dbm,
-                arfcn = cellIdentity.arfcn,
+                arfcn = cellIdentity.arfcn.orNullIfUnavailable(),
                 isRegistered = isRegistered,
                 timingAdvance = cellSignalStrength.timingAdvance.taOrNull(),
                 distanceMeters = cellSignalStrength.timingAdvance.taOrNull()?.let { gsmTaToMeters(it) }
@@ -213,7 +225,7 @@ class CellTowerAnalyzer(
                 lac = cellIdentity.lac.orNullIfUnavailable(),
                 cid = cellIdentity.cid.toLong().orNullIfUnavailable(),
                 rssi = cellSignalStrength.dbm,
-                arfcn = cellIdentity.uarfcn,
+                arfcn = cellIdentity.uarfcn.orNullIfUnavailable(),
                 isRegistered = isRegistered,
                 pci = cellIdentity.psc.takeIf { it != UNAVAILABLE }
             )
@@ -242,10 +254,11 @@ class CellTowerAnalyzer(
                             mcc = mcc,
                             mnc = mnc,
                             carrierName = CarrierLookup.lookup(mcc, mnc),
-                            lac = id.tac,
-                            cid = id.nci,
+                            lac = id.tac.takeIf { it in 0 until 16777215 },
+                            cid = id.nci.takeIf { it in 0L until 68719476735L },
                             rssi = ss.ssRsrp,
-                            arfcn = id.nrarfcn,
+                            arfcn = id.nrarfcn.orNullIfUnavailable(),
+                            bands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) id.bands.filter { it > 0 } else emptyList(),
                             isRegistered = isRegistered,
                             pci = id.pci.takeIf { it != UNAVAILABLE },
                             rsrq = ss.ssRsrq.takeIf { it != UNAVAILABLE },
@@ -263,7 +276,7 @@ class CellTowerAnalyzer(
                             lac = cellIdentity.lac.orNullIfUnavailable(),
                             cid = cellIdentity.cid.toLong().orNullIfUnavailable(),
                             rssi = cellSignalStrength.dbm,
-                            arfcn = cellIdentity.uarfcn,
+                            arfcn = cellIdentity.uarfcn.orNullIfUnavailable(),
                             isRegistered = isRegistered
                         )
                     }
