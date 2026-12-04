@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.Color
  */
 object ZdColors {
     // Grounds
-    val Bg = Color(0xFF0B0D0C)
-    val Surface = Color(0xFF121614)
+    val Bg = Color(0xFF000000)
+    val Surface = Color(0xFF101211)
     val Surface2 = Color(0xFF182019)
     val Surface3 = Color(0xFF1E2822)
     val Border = Color(0xFF25302A)
@@ -19,13 +19,13 @@ object ZdColors {
     val Scrim = Color(0x99000000)
 
     // Text
-    val Text = Color(0xFFE6ECE8)
+    val Text = Color(0xFFFFFFFF)
     val Text2 = Color(0xFFA3B0A8)
-    val Text3 = Color(0xFF7C8982)
+    val Text3 = Color(0xFF9AA59E)
 
     // Accent
-    val Accent = Color(0xFF52E08A)
-    val AccentHover = Color(0xFF8AF0B2)
+    val Accent = Color(0xFF39B875)
+    val AccentHover = Color(0xFF78DDA2)
     val OnAccent = Color(0xFF06120B)
     val AccentBg = Color(0xFF13301F)
     val AccentBorder = Color(0xFF1F4A30)
