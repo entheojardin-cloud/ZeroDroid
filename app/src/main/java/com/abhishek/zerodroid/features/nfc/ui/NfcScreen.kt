@@ -127,6 +127,14 @@ private fun HoldTagCard(title: String, detail: String) {
 
 private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
+    item {
+        ZdCard {
+            Text("Native NFC / RFID · 13.56 MHz", style = ZdType.Label, color = ZdColors.Accent)
+            Text("NFC-A, NFC-B, NFC-F, NFC-V and ISO-DEP: inspect technologies reported by Android.", style = ZdType.Caption, color = ZdColors.Text2)
+            Text("MIFARE Classic, Ultralight and NFC Barcode: available only when the controller reports them for a tag.", style = ZdType.Caption, color = ZdColors.Text2)
+            Text("125 / 134.2 kHz and UHF RFID require external readers. No tag detected does not prove that no tag is present.", style = ZdType.Caption, color = ZdColors.Text2)
+        }
+    }
     state.lastTag?.let { tag ->
         item { ZdSectionLabel("Last tag") }
         item { NfcTagCard(tag = tag, showExport = true) }

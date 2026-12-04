@@ -46,6 +46,34 @@ class NfcInspectionReportTest {
         assertEquals(3, csv.trimEnd().lines().size)
         assertTrue(csv.contains("'=1+1"))
     }
+    @Test fun protocolMetadataExcludesRawDiscoveryBytes() {
+        val sample = tag.copy(
+            techList = listOf("NfcB", "IsoDep", "NfcF"),
+            inspection = tag.inspection.copy(protocol = NfcProtocolDetails(
+                nfcBApplicationData = "SECRET_B",
+                felicaManufacturerBytes = "SECRET_F",
+                isoDepHigherLayerResponse = "SECRET_ISO",
+                isoDepMaxTransceiveBytes = 261,
+                isoDepExtendedApdu = false
+            ))
+        )
+        val json = NfcInspectionReport.json(sample)
+        assertFalse(json.contains("SECRET"))
+        assertFalse(NfcInspectionReport.csv(sample).contains("SECRET"))
+        val parsed = JSONObject(json)
+        assertEquals(2, parsed.getInt("schema_version"))
+        assertEquals(261, parsed.getInt("iso_dep_phone_transceive_limit_bytes"))
+        assertFalse(parsed.getBoolean("iso_dep_phone_extended_apdu"))
+        assertTrue(parsed.getString("protocol_families").contains("FeliCa"))
+    }
+    @Test fun protocolLabelsPreserveMultipleTechnologies() {
+        val labels = NfcProtocolLabels.describe(listOf("android.nfc.tech.NfcB", "IsoDep", "NfcB", "NfcBarcode", "FutureTech"))
+        assertEquals(listOf("NFC-B / ISO 14443-B", "ISO-DEP / ISO 14443-4", "NFC Barcode"), labels)
+        assertTrue(NfcProtocolLabels.describe(emptyList()).isEmpty())
+        assertNull(NfcProtocolLabels.hex(null))
+        assertNull(NfcProtocolLabels.hex(byteArrayOf()))
+        assertEquals("00 FF 80", NfcProtocolLabels.hex(byteArrayOf(0, -1, -128)))
+    }
     @Test fun emptyHistoryIsSafe() {
         assertEquals("", NfcInspectionReport.historyCsv(emptyList()))
         assertEquals(0, JSONObject(NfcInspectionReport.historyJson(emptyList())).getInt("report_count"))

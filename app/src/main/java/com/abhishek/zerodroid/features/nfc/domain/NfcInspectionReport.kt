@@ -9,11 +9,15 @@ internal object NfcInspectionReport {
         val i = tag.inspection
         val s = i.systemInfo
         return linkedMapOf(
-            "schema_version" to 1,
+            "schema_version" to 2,
             "timestamp_ms" to tag.timestamp,
             "tag_type" to tag.tagType,
             "technologies" to tag.techList.joinToString(";"),
             "frequency_mhz" to 13.56,
+            "protocol_families" to NfcProtocolLabels.describe(tag.techList).joinToString(";"),
+            "iso_dep_phone_transceive_limit_bytes" to i.protocol.isoDepMaxTransceiveBytes,
+            "iso_dep_phone_extended_apdu" to i.protocol.isoDepExtendedApdu,
+            "nfc_barcode_type" to i.protocol.barcodeType,
             "manufacturer" to i.manufacturer,
             "manufacturer_code" to i.manufacturerCode,
             "likely_chip" to NfcVChipProfile.identify(i),
@@ -40,7 +44,7 @@ internal object NfcInspectionReport {
     }.toString(2)
 
     fun historyJson(tags: List<NfcTagInfo>): String = JSONObject().apply {
-        put("schema_version", 1)
+        put("schema_version", 2)
         put("report_count", tags.size)
         put("reports", JSONArray().apply {
             tags.forEach { put(JSONObject(json(it))) }

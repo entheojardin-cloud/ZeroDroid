@@ -16,7 +16,8 @@ data class NfcInspection(
     val systemInfo: NfcVSystemInfo? = null,
     val systemInfoStatus: String? = null,
     val blockLocks: List<Boolean?> = emptyList(),
-    val blockLockStatus: String? = null
+    val blockLockStatus: String? = null,
+    val protocol: NfcProtocolDetails = NfcProtocolDetails()
 )
 
 internal object NfcInspectionDecoder {

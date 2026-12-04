@@ -11,6 +11,7 @@ import com.abhishek.zerodroid.core.ui.zd.ZdDivider
 import com.abhishek.zerodroid.core.ui.zd.ZdStat
 import com.abhishek.zerodroid.core.ui.zd.ZdTag
 import com.abhishek.zerodroid.features.nfc.domain.NfcTagInfo
+import com.abhishek.zerodroid.features.nfc.domain.NfcProtocolLabels
 import com.abhishek.zerodroid.features.nfc.domain.NfcVChipProfile
 import com.abhishek.zerodroid.ui.theme.ZdColors
 import com.abhishek.zerodroid.ui.theme.ZdType
@@ -34,7 +35,32 @@ fun NfcTagCard(
         val info = tag.inspection
         ZdDivider()
         Text("Read-only inspection · 13.56 MHz", style = ZdType.Label, color = ZdColors.Accent)
-        ZdStat("UID length", "${tag.uid.split(":").size * 8} bits")
+        ZdStat("UID length", "${tag.uid.split(":").count { it.isNotBlank() } * 8} bits")
+        val protocols = NfcProtocolLabels.describe(tag.techList)
+        if (protocols.isNotEmpty()) ZdStat("Detected protocols", protocols.joinToString(" · "))
+        val protocol = info.protocol
+        if (tag.techList.any { it.endsWith("NfcB") }) {
+            ZdStat("NFC-B application data", protocol.nfcBApplicationData ?: "Not reported")
+            ZdStat("NFC-B protocol info", protocol.nfcBProtocolInfo ?: "Not reported")
+        }
+        if (tag.techList.any { it.endsWith("NfcF") }) {
+            ZdStat("FeliCa system code", protocol.felicaSystemCode ?: "Not reported")
+            ZdStat("FeliCa manufacturer bytes (PMm)", protocol.felicaManufacturerBytes ?: "Not reported")
+        }
+        if (tag.techList.any { it.endsWith("IsoDep") }) {
+            protocol.isoDepHistoricalBytes?.let { ZdStat("ISO-DEP historical bytes", it) }
+            protocol.isoDepHigherLayerResponse?.let { ZdStat("ISO-DEP higher-layer response", it) }
+            ZdStat("Phone transceive limit", protocol.isoDepMaxTransceiveBytes?.let { "$it bytes" } ?: "Not reported")
+            ZdStat("Phone extended APDU support", when (protocol.isoDepExtendedApdu) {
+                true -> "Yes"
+                false -> "No"
+                null -> "Not reported"
+            })
+            Text("Adapter limits are not tag memory capacity. Discovery is not proof of access to protected data.", style = ZdType.Caption, color = ZdColors.Text2)
+        }
+        if (tag.techList.any { it.endsWith("NfcBarcode") }) {
+            ZdStat("NFC barcode type", protocol.barcodeType ?: "Not reported")
+        }
         info.normalizedUid?.let { ZdStat("ISO 15693 UID", it) }
         info.manufacturerCode?.let { ZdStat("Manufacturer", "${info.manufacturer ?: "Unknown"} · 0x$it (UID-derived)") }
         info.productCode?.let { ZdStat("Product code", "0x$it · exact chip not verified") }

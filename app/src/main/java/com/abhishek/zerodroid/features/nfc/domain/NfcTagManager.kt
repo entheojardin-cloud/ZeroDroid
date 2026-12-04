@@ -8,6 +8,9 @@ import android.nfc.tech.MifareClassic
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.Ndef
 import android.nfc.tech.NfcA
+import android.nfc.tech.NfcB
+import android.nfc.tech.NfcF
+import android.nfc.tech.NfcBarcode
 import android.nfc.tech.NfcV
 import android.util.Log
 
@@ -35,6 +38,7 @@ class NfcTagManager {
         }
 
         var inspection = if ("NfcV" in techList) NfcInspectionDecoder.iso15693(tag.id) else NfcInspection()
+        inspection = inspection.copy(protocol = discoverProtocol(tag))
         NfcV.get(tag)?.let { v ->
             inspection = inspection.copy(dsfid = NfcInspectionDecoder.hex(v.dsfId), responseFlags = NfcInspectionDecoder.hex(v.responseFlags))
         }
@@ -146,6 +150,43 @@ class NfcTagManager {
         }
     }
 
+    private fun discoverProtocol(tag: Tag): NfcProtocolDetails {
+        var details = NfcProtocolDetails()
+        // These getters use discovery metadata. No new APDUs or write commands.
+        runCatching {
+            NfcB.get(tag)?.let { b ->
+                details = details.copy(
+                    nfcBApplicationData = NfcProtocolLabels.hex(b.applicationData),
+                    nfcBProtocolInfo = NfcProtocolLabels.hex(b.protocolInfo)
+                )
+            }
+        }
+        runCatching {
+            NfcF.get(tag)?.let { f ->
+                details = details.copy(
+                    felicaSystemCode = NfcProtocolLabels.hex(f.systemCode),
+                    felicaManufacturerBytes = NfcProtocolLabels.hex(f.manufacturer)
+                )
+            }
+        }
+        runCatching {
+            IsoDep.get(tag)?.let { iso ->
+                details = details.copy(
+                    isoDepHistoricalBytes = NfcProtocolLabels.hex(iso.historicalBytes),
+                    isoDepHigherLayerResponse = NfcProtocolLabels.hex(iso.hiLayerResponse),
+                    isoDepMaxTransceiveBytes = runCatching { iso.maxTransceiveLength }.getOrNull(),
+                    isoDepExtendedApdu = runCatching { iso.isExtendedLengthApduSupported }.getOrNull()
+                )
+            }
+        }
+        runCatching {
+            NfcBarcode.get(tag)?.let { barcode ->
+                details = details.copy(barcodeType = if (barcode.type == NfcBarcode.TYPE_KOVIO) "Kovio / Thinfilm" else "Unknown barcode type")
+            }
+        }
+        return details
+    }
+
     private fun detectTagType(tag: Tag): String {
         val techList = tag.techList.toList()
         return when {
@@ -171,6 +212,8 @@ class NfcTagManager {
             techList.any { it.contains("NfcB") } -> "NFC-B (ISO 14443-3B)"
             techList.any { it.contains("NfcF") } -> "NFC-F (FeliCa)"
             techList.any { it.contains("NfcV") } -> "NFC-V (ISO 15693)"
+            techList.any { it.endsWith(".NfcBarcode") } -> "NFC Barcode"
+            techList.any { it.endsWith(".Ndef") } -> "NDEF-compatible tag"
             else -> "Unknown"
         }
     }
