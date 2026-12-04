@@ -11,6 +11,7 @@ import com.abhishek.zerodroid.core.ui.zd.ZdDivider
 import com.abhishek.zerodroid.core.ui.zd.ZdStat
 import com.abhishek.zerodroid.core.ui.zd.ZdTag
 import com.abhishek.zerodroid.features.nfc.domain.NfcTagInfo
+import com.abhishek.zerodroid.features.nfc.domain.NfcVChipProfile
 import com.abhishek.zerodroid.ui.theme.ZdColors
 import com.abhishek.zerodroid.ui.theme.ZdType
 
@@ -39,6 +40,8 @@ fun NfcTagCard(
         info.productCode?.let { ZdStat("Product code", "0x$it · exact chip not verified") }
         info.dsfid?.let { ZdStat("Discovery DSFID", "0x$it") }
         info.responseFlags?.let { ZdStat("Discovery response flags", "0x$it") }
+        NfcVChipProfile.identify(info)?.let { ZdStat("Likely chip", it) }
+        if (NfcVChipProfile.isLikelySlix2(info)) ZdStat("User memory / reserved", "316 bytes / block 79 counter")
         info.systemInfoStatus?.let { ZdStat("NFC-V system information", it) }
         info.systemInfo?.let { system ->
             system.afi?.let { ZdStat("AFI", "0x%02X".format(it)) }
@@ -49,6 +52,7 @@ fun NfcTagCard(
             system.memoryBytes?.let { ZdStat("Reported block memory", "$it bytes") }
             Text("Reported geometry is not proof of writable space or unlocked blocks.", style = ZdType.Caption, color = ZdColors.Text2)
         }
+        if (info.blockLocks.isNotEmpty()) NfcBlockLockMap(info)
         info.ndefCapacity?.let { ZdStat("NDEF capacity", "$it bytes") }
         info.ndefWritable?.let { ZdStat("NDEF writable", if (it) "Yes" else "No") }
         if (info.ndefCapacity == null && tag.techList.any { it.endsWith("NdefFormatable") }) {
