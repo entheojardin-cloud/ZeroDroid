@@ -183,7 +183,7 @@ fun SettingsScreen(
             when (row) {
                 0 -> ZdListRow(title = "Pick my goals again", titleMono = false, subtitle = "Re-pins tools on Home", showChevron = true, onClick = viewModel::redoOnboarding)
                 1 -> ZdListRow(title = "Responsible use agreement", titleMono = false, showChevron = true, onClick = { showAgreement = true })
-                else -> ZdListRow(title = "ZeroDroid ${BuildConfig.VERSION_NAME}", titleMono = false, subtitle = "Open source · for learning about the radios around you")
+                else -> ZdListRow(title = "ZeroDroid 2.0 · ${BuildConfig.VERSION_NAME}", titleMono = false, subtitle = "Unofficial MIT-licensed fork · original project by Abhishek Chandra")
             }
         }
 
