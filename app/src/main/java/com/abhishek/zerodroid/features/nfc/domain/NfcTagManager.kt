@@ -67,6 +67,20 @@ class NfcTagManager {
                     val response = v.transceive(byteArrayOf(0x22, 0x2b) + uid)
                     val result = NfcVSystemInfoDecoder.parse(response, uid)
                     inspection = inspection.copy(systemInfo = result, systemInfoStatus = if (result != null) "Reported by tag" else "Unsupported or unrecognized response")
+                    val count = result?.blockCount
+                    if (count != null && count in 1..256) {
+                        val statuses = MutableList<Boolean?>(count) { null }
+                        // Bounded standard status queries; never read block payloads or change protection.
+                        for (start in 0 until count step 16) {
+                            val length = minOf(16, count - start)
+                            val chunk = runCatching {
+                                NfcVChipProfile.parseLockStatus(v.transceive(byteArrayOf(0x22, 0x2c) + uid + byteArrayOf(start.toByte(), (length - 1).toByte())), length)
+                            }.getOrNull() ?: break
+                            chunk.forEachIndexed { offset, status -> statuses[start + offset] = status }
+                        }
+                        if (NfcVChipProfile.isLikelySlix2(inspection)) statuses[79] = null
+                        inspection = inspection.copy(blockLocks = statuses, blockLockStatus = if (statuses.any { it != null }) "Reported lock bits; unknown entries not inferred" else "Unavailable or unsupported")
+                    }
                 } else {
                     inspection = inspection.copy(systemInfoStatus = "Unsupported UID layout")
                 }
