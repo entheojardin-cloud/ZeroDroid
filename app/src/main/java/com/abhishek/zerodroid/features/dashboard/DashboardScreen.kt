@@ -146,7 +146,7 @@ fun DashboardScreen(
                     }
                 }
             }
-            Text("ZeroDroid 2.0 · ${BuildConfig.VERSION_NAME}", modifier = Modifier.align(Alignment.CenterHorizontally), style = ZdType.Caption, color = ZdColors.Text3)
+            Text("ZeroDroid 2.0 · ${BuildConfig.VERSION_NAME}", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = ZdType.Caption, color = ZdColors.Text3)
         }
     }
 }
