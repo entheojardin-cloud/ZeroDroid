@@ -1,3 +1,9 @@
+# ZeroDroid 2.0 — unofficial fork
+
+Independent Android hardware diagnostics project maintained by entheojardin-cloud. Based on [ZeroDroid by Abhishek Chandra](https://github.com/theabhishekchandra/ZeroDroid), under the original [MIT license](LICENSE). Not an official upstream release. Version 2.0.0-alpha01 is a development preview, with separate application ID `com.zerodroid.v2`. The original project documentation below describes upstream capabilities and links, not verified fork releases. Use only on equipment and networks you own or have permission to test.
+
+---
+
 <p align="center">
   <img src="docs/banner.png" alt="ZeroDroid shield and wireless logo — Hardware Security Toolkit" width="100%" />
 </p>
