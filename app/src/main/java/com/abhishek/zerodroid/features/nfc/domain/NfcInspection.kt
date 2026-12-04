@@ -14,7 +14,9 @@ data class NfcInspection(
     val ndefPreviewHex: String? = null,
     val ndefPreviewAscii: String? = null,
     val systemInfo: NfcVSystemInfo? = null,
-    val systemInfoStatus: String? = null
+    val systemInfoStatus: String? = null,
+    val blockLocks: List<Boolean?> = emptyList(),
+    val blockLockStatus: String? = null
 )
 
 internal object NfcInspectionDecoder {
