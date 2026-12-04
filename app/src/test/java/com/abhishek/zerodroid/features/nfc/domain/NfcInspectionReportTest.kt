@@ -34,6 +34,22 @@ class NfcInspectionReportTest {
         assertTrue(report.contains("reported_memory_bytes"))
         assertTrue(report.contains("\"112\""))
     }
+    @Test fun historyExportsAllScansWithoutSensitiveData() {
+        val tags = listOf(tag, tag.copy(timestamp = 5678L, tagType = "=1+1"))
+        val json = NfcInspectionReport.historyJson(tags)
+        val parsed = JSONObject(json)
+        assertFalse(json.contains("SECRET"))
+        assertEquals(2, parsed.getInt("report_count"))
+        assertEquals(5678L, parsed.getJSONArray("reports").getJSONObject(1).getLong("timestamp_ms"))
+        val csv = NfcInspectionReport.historyCsv(tags)
+        assertFalse(csv.contains("SECRET"))
+        assertEquals(3, csv.trimEnd().lines().size)
+        assertTrue(csv.contains("'=1+1"))
+    }
+    @Test fun emptyHistoryIsSafe() {
+        assertEquals("", NfcInspectionReport.historyCsv(emptyList()))
+        assertEquals(0, JSONObject(NfcInspectionReport.historyJson(emptyList())).getInt("report_count"))
+    }
     @Test fun csvNeutralizesFormulaPrefixes() {
         val report = NfcInspectionReport.csv(tag.copy(tagType = "=1+1"))
         assertTrue(report.contains("'=1+1"))

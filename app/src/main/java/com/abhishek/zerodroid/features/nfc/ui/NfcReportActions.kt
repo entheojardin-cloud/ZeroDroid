@@ -26,7 +26,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun NfcReportActions(tag: NfcTagInfo) {
+internal fun NfcReportActions(tag: NfcTagInfo) =
+    NfcReportActions(listOf(tag), history = false)
+
+@Composable
+internal fun NfcReportActions(tags: List<NfcTagInfo>, history: Boolean) {
+    if (tags.isEmpty()) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
@@ -53,17 +58,18 @@ internal fun NfcReportActions(tag: NfcTagInfo) {
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { save(it) }
     val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { save(it) }
 
+    if (history) Text("Export ${tags.size} scan reports from the current history.", style = ZdType.Label, color = ZdColors.Text)
     Text("Export diagnostic metadata only. UID, NDEF payloads and memory contents are omitted.", style = ZdType.Caption, color = ZdColors.Text2)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ZdButton("Save CSV", onClick = {
-            pending = NfcInspectionReport.csv(tag)
+            pending = NfcInspectionReport.historyCsv(tags)
             message = null
-            csv.launch("zerodroid-nfc-report.csv")
+            csv.launch(if (history) "zerodroid-nfc-history.csv" else "zerodroid-nfc-report.csv")
         }, enabled = pending == null && !writing, variant = ZdButtonVariant.Secondary, modifier = Modifier.weight(1f))
         ZdButton("Save JSON", onClick = {
-            pending = NfcInspectionReport.json(tag)
+            pending = if (history) NfcInspectionReport.historyJson(tags) else NfcInspectionReport.json(tags.first())
             message = null
-            json.launch("zerodroid-nfc-report.json")
+            json.launch(if (history) "zerodroid-nfc-history.json" else "zerodroid-nfc-report.json")
         }, enabled = pending == null && !writing, variant = ZdButtonVariant.Secondary, modifier = Modifier.weight(1f))
     }
     message?.let { Text(it, style = ZdType.Caption, color = ZdColors.Text2) }

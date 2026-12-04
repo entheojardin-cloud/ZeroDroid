@@ -135,7 +135,12 @@ private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
     val older = state.tagHistory.filterNot { last != null && it.uid == last.uid && it.timestamp == last.timestamp }
     if (older.isNotEmpty()) {
         item { ZdSectionLabel("History", trailingText = "${older.size}", actionLabel = "Clear", onAction = onClear) }
-        items(older) { NfcTagCard(tag = it) }
+        item {
+            ZdCard {
+                NfcReportActions(listOfNotNull(last) + older, history = true)
+            }
+        }
+        items(older) { NfcTagCard(tag = it, showExport = true) }
     }
 }
 

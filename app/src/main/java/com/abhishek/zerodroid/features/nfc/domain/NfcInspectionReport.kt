@@ -1,6 +1,7 @@
 package com.abhishek.zerodroid.features.nfc.domain
 
 import org.json.JSONObject
+import org.json.JSONArray
 
 /** Metadata-only export. Deliberately excludes tag identifiers, payloads and memory contents. */
 internal object NfcInspectionReport {
@@ -38,14 +39,28 @@ internal object NfcInspectionReport {
         fields(tag).forEach { (key, value) -> put(key, value ?: JSONObject.NULL) }
     }.toString(2)
 
-    fun csv(tag: NfcTagInfo): String {
-        val values = fields(tag)
+    fun historyJson(tags: List<NfcTagInfo>): String = JSONObject().apply {
+        put("schema_version", 1)
+        put("report_count", tags.size)
+        put("reports", JSONArray().apply {
+            tags.forEach { put(JSONObject(json(it))) }
+        })
+    }.toString(2)
+
+    fun csv(tag: NfcTagInfo): String = historyCsv(listOf(tag))
+
+    fun historyCsv(tags: List<NfcTagInfo>): String {
+        if (tags.isEmpty()) return ""
+        val rows = tags.map(::fields)
+        val values = rows.first()
         fun cell(value: Any?): String {
             val raw = value?.toString().orEmpty()
             val safe = if (value is String && raw.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) "'" + raw else raw
             return "\"" + safe.replace("\"", "\"\"") + "\""
         }
         return values.keys.joinToString(",") { cell(it) } + "\r\n" +
-            values.values.joinToString(",") { cell(it) } + "\r\n"
+            rows.joinToString("\r\n", postfix = "\r\n") { row ->
+                row.values.joinToString(",") { cell(it) }
+            }
     }
 }
