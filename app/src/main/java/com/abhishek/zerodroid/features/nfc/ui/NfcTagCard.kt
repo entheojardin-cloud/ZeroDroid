@@ -17,7 +17,8 @@ import com.abhishek.zerodroid.ui.theme.ZdType
 @Composable
 fun NfcTagCard(
     tag: NfcTagInfo,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showExport: Boolean = false
 ) {
     ZdCard(modifier = modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -57,6 +58,10 @@ fun NfcTagCard(
             ZdStat("NDEF bytes", "${info.ndefByteCount ?: 0} bytes · first 128 shown")
             Text(hex, style = ZdType.BodySmall, color = ZdColors.Text)
             Text(info.ndefPreviewAscii.orEmpty(), style = ZdType.BodySmall, color = ZdColors.Text2)
+        }
+        if (showExport) {
+            ZdDivider()
+            NfcReportActions(tag)
         }
         if (tag.ndefMessages.isNotEmpty()) {
             ZdDivider()
