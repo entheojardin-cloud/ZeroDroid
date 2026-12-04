@@ -95,7 +95,11 @@ fun NfcScreen(
                     NfcWritePanel(
                         writeResult = state.writeResult,
                         onWriteText = viewModel::writeText,
-                        onWriteUri = viewModel::writeUri
+                        onWriteUri = viewModel::writeUri,
+                        tag = state.lastTag,
+                        busy = state.editorBusy,
+                        backupAvailable = state.editorBackupAvailable,
+                        onRestore = viewModel::restoreNdefBackup
                     )
                 }
                 NfcTab.MIFARE -> mifareTab(state, viewModel, context)
