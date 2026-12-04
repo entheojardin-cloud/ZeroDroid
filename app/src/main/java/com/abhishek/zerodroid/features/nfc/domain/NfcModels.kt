@@ -7,7 +7,8 @@ data class NfcTagInfo(
     val sak: String?,
     val tagType: String,
     val ndefMessages: List<NdefParsedContent> = emptyList(),
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val inspection: NfcInspection = NfcInspection()
 )
 
 data class NdefParsedContent(
