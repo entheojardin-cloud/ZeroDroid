@@ -16,6 +16,6 @@ class NfcStateTest {
 
     @Test
     fun `tabs are in design order`() {
-        assertEquals(listOf("Read", "Write", "MIFARE", "Emulate"), NfcTab.entries.map { it.label })
+        assertEquals(listOf("Read", "Editor", "MIFARE", "Emulate"), NfcTab.entries.map { it.label })
     }
 }
