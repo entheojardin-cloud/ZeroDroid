@@ -91,6 +91,8 @@ fun SettingsScreen(
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        ZdSectionLabel("Updates")
+        UpdatePanel()
         ZdSectionLabel("Privacy")
         ZdCard(verticalSpacing = 0.dp) {
             ZdSwitchRow(
