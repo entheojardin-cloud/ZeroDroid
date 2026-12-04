@@ -157,6 +157,7 @@ private fun ProximityRadarContent(viewModel: ProximityRadarViewModel) {
                 }
             }
             item { RadarView(state = display, onSelect = { selectedId = it.id }) }
+            item { CellularSignalSummary() }
             visible.firstOrNull { it.id == selectedId }?.let { device ->
                 item { SignalDetails(device, state.demo) }
             }
