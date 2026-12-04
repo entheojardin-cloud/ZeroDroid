@@ -32,9 +32,9 @@ fun NfcTagCard(
         val info = tag.inspection
         ZdDivider()
         Text("Read-only inspection · 13.56 MHz", style = ZdType.Label, color = ZdColors.Accent)
-        ZdStat("UID length", "${tag.uid.split(\":\").size * 8} bits")
+        ZdStat("UID length", "${tag.uid.split(":").size * 8} bits")
         info.normalizedUid?.let { ZdStat("ISO 15693 UID", it) }
-        info.manufacturerCode?.let { ZdStat("Manufacturer", "${info.manufacturer ?: \"Unknown\"} · 0x$it (UID-derived)") }
+        info.manufacturerCode?.let { ZdStat("Manufacturer", "${info.manufacturer ?: "Unknown"} · 0x$it (UID-derived)") }
         info.productCode?.let { ZdStat("Product code", "0x$it · exact chip not verified") }
         info.dsfid?.let { ZdStat("Discovery DSFID", "0x$it") }
         info.responseFlags?.let { ZdStat("Discovery response flags", "0x$it") }
