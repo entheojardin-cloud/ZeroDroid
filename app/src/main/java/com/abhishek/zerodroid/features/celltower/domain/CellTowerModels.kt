@@ -15,10 +15,13 @@ data class CellTowerInfo(
     val timingAdvance: Int? = null,
     val distanceMeters: Int? = null,
     val bandwidthKhz: Int? = null,
-    val carrierName: String? = null
+    val carrierName: String? = null,
+    val bands: List<Int> = emptyList(),
+    val measurementAgeMs: Long? = null
 ) {
     val signalPercent: Int
         get() = when {
+            !CellSignalDiagnostics.validPower(rssi) -> 0
             rssi >= -70 -> 100
             rssi <= -120 -> 0
             else -> ((rssi + 120) * 100) / 50
