@@ -125,7 +125,7 @@ private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
     state.lastTag?.let { tag ->
         item { ZdSectionLabel("Last tag") }
-        item { NfcTagCard(tag = tag) }
+        item { NfcTagCard(tag = tag, showExport = true) }
     }
     val last = state.lastTag
     val older = state.tagHistory.filterNot { last != null && it.uid == last.uid && it.timestamp == last.timestamp }
