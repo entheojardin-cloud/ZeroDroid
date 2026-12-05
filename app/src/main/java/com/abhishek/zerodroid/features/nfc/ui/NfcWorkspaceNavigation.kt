@@ -18,7 +18,7 @@ internal fun NfcWorkspaceNavigation(state: NfcState, section: NfcWorkspace.Secti
     onSelect: (NfcWorkspace.Section) -> Unit) {
     val live = state.isNfcAvailable && state.isNfcEnabled
     ZdCard {
-        Text(if (section == NfcWorkspace.Section.HOME) "NFC · START HERE" else section.label,
+        Text(if (section == NfcWorkspace.Section.HOME) "NFC WORKSPACE" else section.label,
             style = ZdType.Heading, color = ZdColors.Text)
         Text(section.detail, style = ZdType.Caption, color = ZdColors.Text2)
         if (section != NfcWorkspace.Section.HOME) {
@@ -33,6 +33,16 @@ internal fun NfcWorkspaceNavigation(state: NfcState, section: NfcWorkspace.Secti
             NfcWorkspace.available(live).filter { it != NfcWorkspace.Section.HOME }.forEach { target ->
                 OutlinedButton(onClick = { onSelect(target) }, modifier = Modifier.fillMaxWidth()) { Text(target.label) }
                 Text(target.detail, style = ZdType.Caption, color = ZdColors.Text2)
+            }
+        }
+        if (section == NfcWorkspace.Section.SESSIONS && live) {
+            OutlinedButton(onClick = { onSelect(NfcWorkspace.Section.SCAN) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Return to scan")
+            }
+        }
+        if (section == NfcWorkspace.Section.LAB) {
+            OutlinedButton(onClick = { onSelect(NfcWorkspace.Section.SESSIONS) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Open research notebooks")
             }
         }
         state.researchTechnologies?.let { techs ->

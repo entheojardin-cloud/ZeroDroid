@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,6 +63,11 @@ fun NfcScreen(
         selectedSection = target.name
     }
 
+    BackHandler(enabled = (state.tab == NfcTab.READ || state.tab == NfcTab.HEX) &&
+        section != NfcWorkspace.Section.HOME) {
+        openSection(NfcWorkspace.Section.HOME)
+    }
+
     if (state.tab != NfcTab.HEX && !state.isNfcAvailable) {
         Column(Modifier.fillMaxSize()) {
             ZdButton("Open offline NFC tools", onClick = { openSection(NfcWorkspace.Section.HOME); viewModel.setTab(NfcTab.HEX) }, modifier = Modifier.padding(16.dp).fillMaxWidth())
@@ -94,7 +100,7 @@ fun NfcScreen(
 
     Column(Modifier.fillMaxSize()) {
         ZdTabs(
-            tabs = NfcTab.entries.map { it.label },
+            tabs = NfcTab.entries.map { if (it == NfcTab.READ) "Workspace" else it.label },
             selectedIndex = state.tab.ordinal,
             onSelect = {
                 val target = NfcTab.entries[it]
@@ -170,12 +176,18 @@ private fun LazyListScope.workspaceTab(state: NfcState, section: NfcWorkspace.Se
 
 private fun LazyListScope.scanTab(state: NfcState, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
+    state.lastTag?.let { tag ->
+        item { NfcScanSummary(tag) }
+    } ?: item {
+        ZdCard {
+            Text("Ready to scan", style = ZdType.Heading, color = ZdColors.Text)
+            Text("No tag result yet. Keep an authorized test tag against the phone until a result appears.", style = ZdType.Caption)
+        }
+    }
+    item { NfcHelpCard("What do these NFC terms mean?",
+        "NFC-A, B, F and V are radio technologies. NDEF is a format for exchanging ordinary text or links. ISO-DEP is a transport protocol. None of these labels alone prove identity or permission to access protected data.") }
     item { NfcCapabilityPanel(state) }
     item { NfcVScanQualityPanel(state.tagHistory) }
-    state.lastTag?.let { tag ->
-        item { ZdSectionLabel("Last tag") }
-        item { NfcTagCard(tag = tag, showExport = true) }
-    }
     val last = state.lastTag
     val older = state.tagHistory.filterNot { last != null && it.uid == last.uid && it.timestamp == last.timestamp }
     if (older.isNotEmpty()) {

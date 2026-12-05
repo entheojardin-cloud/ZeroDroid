@@ -74,6 +74,7 @@ internal fun NfcHexExplorer() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NfcHelpCard("How to use file analysis", "Open a local file you are authorized to inspect, or load a fictional sample. Hexadecimal shows byte values; ASCII shows printable characters. A SHA-256 fingerprint can detect file changes. This workspace does not import live card contents automatically.")
         TransitResearchPanel()
         ZdCard {
             Text("HEX EXPLORER · READ ONLY", style = ZdType.Label, color = ZdColors.Accent)

@@ -67,16 +67,17 @@ internal fun NfcResearchSessionsPanel(technologies: List<String>?) {
         if (blocked) {
             Text("Saved sessions could not be read. Clear storage below to reset.", style = ZdType.Caption, color = ZdColors.Critical)
         }
+        Text(if (sessions.isEmpty()) "Create a notebook to save your first discovery." else "Select a notebook to add a reading or review existing observations.", style = ZdType.BodySmall)
         ZdStat("Saved sessions", "${sessions.size} / ${NfcResearchSessions.MAX_SESSIONS}")
         OutlinedButton(onClick = {
             val next = sessions + NfcResearchSessions.Session()
             commit(next, next.lastIndex)
         }, enabled = !blocked && sessions.size < NfcResearchSessions.MAX_SESSIONS, modifier = Modifier.fillMaxWidth()) {
-            Text("New research session")
+            Text("Create notebook")
         }
         sessions.forEachIndexed { i, entry ->
             OutlinedButton(onClick = { selected = i; confirmDelete = false }, modifier = Modifier.fillMaxWidth()) {
-                Text((if (i == selected) "Selected: " else "") + "Session ${i + 1} · ${entry.observations.size} readings")
+                Text((if (i == selected) "Selected: " else "") + "Notebook ${i + 1} · ${entry.observations.size} readings")
             }
         }
         if (session != null) {
@@ -87,7 +88,7 @@ internal fun NfcResearchSessionsPanel(technologies: List<String>?) {
                     commit(next, selected)
                 }
             }, enabled = !blocked && technologies != null && session.observations.size < NfcResearchSessions.MAX_OBSERVATIONS,
-                modifier = Modifier.fillMaxWidth()) { Text("Save latest discovery summary") }
+                modifier = Modifier.fillMaxWidth()) { Text("Add latest scan summary to notebook") }
             Text(if (technologies == null) "No physical discovery in this workspace yet. Go to Scan & identify and present a test tag."
                 else "Ready to save the latest physical discovery. This does not perform a new scan.", style = ZdType.Caption)
             session.observations.forEachIndexed { i, obs ->

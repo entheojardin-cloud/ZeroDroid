@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
@@ -70,19 +72,28 @@ internal fun NfcLabPanel(run: NfcLabRun, onArm: () -> Unit, onNoObservation: () 
             ZdCard {
                 Text("01 · EXPERIMENT SETUP", style = ZdType.Label, color = ZdColors.Accent)
                 Text("Use a dedicated, non-operational NFC laboratory tag. Keep the phone, tag and test conditions consistent. Remove the tag between trials.", style = ZdType.BodySmall)
-                Checkbox(checked = authorized, onCheckedChange = { authorized = it; if (!it) onCancel() })
-                Text("I am using a dedicated authorized test tag.", style = ZdType.Caption)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = authorized, onCheckedChange = { authorized = it; if (!it) onCancel() })
+                    Text("I am using a dedicated authorized test tag.", style = ZdType.Caption)
+                }
                 Text("02 · RECORD ONE TRIAL", style = ZdType.Label, color = ZdColors.Accent)
                 ZdStat("Trial count", "${run.trials.size} / ${NfcLabExperiments.MAX_TRIALS}")
-                Text(if (run.armed) "Armed: waiting for a fresh Android discovery event." else "Idle: arm before presenting the test tag.", style = ZdType.BodySmall)
-                OutlinedButton(onClick = onArm, enabled = authorized && !storageBlocked && !run.armed && run.trials.size < NfcLabExperiments.MAX_TRIALS, modifier = Modifier.fillMaxWidth()) { Text("Arm next trial") }
-                OutlinedButton(onClick = onNoObservation, enabled = run.armed, modifier = Modifier.fillMaxWidth()) { Text("Record no discovery observed") }
+                Text(when {
+                    storageBlocked -> "Local records are unreadable. Reset the lab to continue."
+                    run.armed -> "Ready for a new tap. Present your test tag now."
+                    !authorized -> "Confirm the test-tag checkbox before starting."
+                    run.trials.size >= NfcLabExperiments.MAX_TRIALS -> "Trial limit reached. Export your results before resetting."
+                    else -> "Start a trial, then present your test tag."
+                }, style = ZdType.BodySmall)
+                OutlinedButton(onClick = onArm, enabled = authorized && !storageBlocked && !run.armed && run.trials.size < NfcLabExperiments.MAX_TRIALS, modifier = Modifier.fillMaxWidth()) { Text("Start next trial") }
+                OutlinedButton(onClick = onNoObservation, enabled = run.armed, modifier = Modifier.fillMaxWidth()) { Text("No tag detected — record result") }
                 OutlinedButton(onClick = onCancel, enabled = run.armed, modifier = Modifier.fillMaxWidth()) { Text("Cancel trial") }
                 Text("Only a new hardware discovery is recorded automatically. No-discovery entries are your manual observations, not measured timeouts.", style = ZdType.Caption, color = ZdColors.Text2)
             }
             ZdCard {
                 Text("03 · RESULTS", style = ZdType.Label, color = ZdColors.Accent)
-                NfcLabExperiments.counts(run).forEach { (outcome, count) -> ZdStat(outcome.label, count.toString()) }
+                if (run.trials.isEmpty()) Text("No completed experiments yet.", style = ZdType.Caption)
+                NfcLabExperiments.counts(run).filterValues { it > 0 }.forEach { (outcome, count) -> ZdStat(outcome.label, count.toString()) }
                 run.trials.forEachIndexed { i, outcome -> Text("${i + 1}. ${outcome.label}", style = ZdType.Caption) }
                 Text(NfcLabExperiments.LIMITATION, style = ZdType.Caption, color = ZdColors.Text2)
                 OutlinedButton(onClick = {

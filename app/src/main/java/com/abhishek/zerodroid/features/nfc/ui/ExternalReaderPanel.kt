@@ -68,8 +68,10 @@ internal fun ExternalReaderPanel() {
     var blocked by remember(store) { mutableStateOf(loaded.isFailure) }
     var message by remember(store) { mutableStateOf(if (loaded.isFailure) "Inventory unreadable. Reset to clear it." else "") }
     var confirmClear by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
     ZdCard {
         Text("EXTERNAL NFC READER CHECK", style = ZdType.Label, color = ZdColors.Accent)
+        Text("Connect a compatible USB device, refresh, and review whether Android sees it.", style = ZdType.BodySmall)
         ZdStat("USB host / OTG", if (snapshot.host) "Reported by Android" else "Not reported")
         ZdButton("Refresh USB devices", onClick = { snapshot = scanReaders(context) })
         if (snapshot.error) {
@@ -79,13 +81,16 @@ internal fun ExternalReaderPanel() {
             if (snapshot.devices.isEmpty()) {
                 Text("Connect an external reader using a compatible USB OTG adapter, then refresh.", style = ZdType.Caption, color = ZdColors.Text2)
             }
+            if (snapshot.devices.isNotEmpty()) ZdButton(if (showDetails) "Hide technical details" else "Show technical details", onClick = { showDetails = !showDetails })
             snapshot.devices.forEach { device ->
                 ZdStat("USB VID:PID", device.id)
                 ZdStat("Descriptor classification", device.kind.label)
+                if (showDetails) {
                 ZdStat("Interfaces", device.interfaces.toString())
                 ZdStat("Smart-card class interfaces", device.inventory.smartCardInterfaces.toString())
                 ZdStat("Vendor-specific interfaces", device.inventory.vendorInterfaces.toString())
                 ZdStat("Advertised endpoints", device.inventory.totalEndpoints.toString())
+                }
                 ZdStat("Driver status", "Not validated")
                 ZdStat("USB access permission", if (device.permission) "Granted" else "Not granted")
             }
