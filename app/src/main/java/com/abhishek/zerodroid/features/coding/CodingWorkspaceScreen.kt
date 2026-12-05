@@ -241,6 +241,7 @@ fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) 
             Text("Coding workspace", style = ZdType.Title, color = ZdColors.Text)
             Text("Qwen2.5-Coder 1.5B · local text inference", color = ZdColors.Text2)
             Text(serverStatus, color = ZdColors.Text)
+            Text("A working key is saved automatically after the first successful response.", color = ZdColors.Text2)
             Text("Endpoint: 127.0.0.1:8766. Local requests only; no automatic execution.", color = ZdColors.Text2)
             OutlinedTextField(value = key, onValueChange = { key = it.trim().take(128) }, enabled = !busy,
                 label = { Text("Local server API key") }, singleLine = true,
@@ -351,7 +352,7 @@ fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) 
                             prompt = ""
                             source = ""
                             sourceName = ""
-                            status = "Response ready."
+                            status = if (withContext(Dispatchers.IO) { CodingKeyStore.rememberAfterSuccess(context, token) }) "Response ready. Key saved securely." else "Response ready; could not save key."
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (_: Exception) {

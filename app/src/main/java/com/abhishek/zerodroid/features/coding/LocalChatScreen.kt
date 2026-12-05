@@ -94,6 +94,7 @@ fun LocalChatScreen() {
                 OutlinedTextField(value = key, onValueChange = { key = it.trim().take(128) },
                     enabled = !busy, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Local API key") }, visualTransformation = PasswordVisualTransformation())
+                Text("A working key is saved automatically after the first successful response.", style = ZdType.Caption, color = ZdColors.Text2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = keyValid && !busy, onClick = {
                         feedback = if (runCatching { CodingKeyStore.save(context, key) }.isSuccess)
@@ -161,6 +162,9 @@ fun LocalChatScreen() {
                     try {
                         val answer = withContext(Dispatchers.IO) { generateCode(messages, token, 384, generalChat = true) }
                         turns = CodingConversation.append(turns, CodingTurn(request, answer))
+                        val saved = withContext(Dispatchers.IO) { CodingKeyStore.rememberAfterSuccess(context, token) }
+                        if (saved) { settings = false; feedback = "Key saved securely on device." }
+                        else feedback = "Response received; could not save key."
                         selected = emptySet()
                     } catch (cancel: CancellationException) {
                         throw cancel

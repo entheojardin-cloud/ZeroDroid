@@ -50,6 +50,12 @@ internal object CodingKeyStore {
             throw e
         }
     }
+    @Synchronized
+    fun rememberAfterSuccess(context: Context, value: String): Boolean = runCatching {
+        if (load(context) != value) save(context, value)
+        true
+    }.getOrDefault(false)
+
     fun clear(context: Context) {
         file(context).delete()
         store().deleteEntry(ALIAS)
