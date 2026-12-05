@@ -348,10 +348,14 @@ fun AppNavigation(shell: AppShellViewModel = hiltViewModel()) {
                 tool(ZeroDroidScreen.Uwb, navController) { UwbScreen() }
                 tool(ZeroDroidScreen.Usb, navController) {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             com.abhishek.zerodroid.core.ui.zd.ZdButton(
                                 "Zhilly companion",
                                 onClick = { navController.navigate("zhilly_companion") }
+                            )
+                            com.abhishek.zerodroid.core.ui.zd.ZdButton(
+                                "Firmware Manager",
+                                onClick = { navController.navigate("firmware_manager") }
                             )
                         }
                         Box(Modifier.weight(1f)) { UsbScreen() }
@@ -359,6 +363,9 @@ fun AppNavigation(shell: AppShellViewModel = hiltViewModel()) {
                 }
                 pushed("zhilly_companion", "/tools/usb/zhilly", "Zhilly companion", navController, emptyList()) {
                     com.abhishek.zerodroid.features.zhilly.ui.ZhillyCompanionScreen()
+                }
+                pushed("firmware_manager", "/tools/usb/firmware", "Firmware Manager", navController, emptyList()) {
+                    com.abhishek.zerodroid.features.firmware.FirmwareManagerScreen()
                 }
                 tool(ZeroDroidScreen.Sdr, navController) { SdrScreen() }
                 tool(ZeroDroidScreen.Camera, navController) { QrScannerScreen() }
