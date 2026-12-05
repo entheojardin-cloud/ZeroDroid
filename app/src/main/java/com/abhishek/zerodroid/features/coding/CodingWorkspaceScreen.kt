@@ -126,7 +126,7 @@ private fun generateCode(messages: List<CodingMessage>, key: String, tokenLimit:
 }
 
 @Composable
-fun CodingWorkspaceScreen() {
+fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf("") }
@@ -143,6 +143,10 @@ fun CodingWorkspaceScreen() {
     var source by remember { mutableStateOf("") }
     var sourceName by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
+    var selectedModule by remember(initialModule) { mutableStateOf(CodingModules.find(initialModule)) }
+    var moduleSnapshot by remember(initialModule) { mutableStateOf(CodingModules.find(initialModule)?.let { CodingModules.snapshot(context, it) }.orEmpty()) }
+    var showModules by remember { mutableStateOf(false) }
+    var moduleQuery by remember { mutableStateOf("") }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, key) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -245,6 +249,34 @@ fun CodingWorkspaceScreen() {
                 Switch(checked = includeHistory, onCheckedChange = { includeHistory = it }, enabled = !busy)
                 Text("Use recent conversation context", color = ZdColors.Text2)
             }
+            Text("Connected module", style = ZdType.Heading, color = ZdColors.Text)
+            Text(selectedModule?.name ?: "General coding", color = ZdColors.Text2)
+            if (!busy) {
+                ZdButton(if (showModules) "Hide modules" else "Choose module", onClick = { showModules = !showModules })
+                if (showModules) {
+                    OutlinedTextField(value = moduleQuery, onValueChange = { moduleQuery = it.take(80) },
+                        label = { Text("Find a ZeroDroid module") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ZdButton("General coding (no module)", onClick = {
+                        selectedModule = null; moduleSnapshot = ""; showModules = false
+                    })
+                    CodingModules.all.filter { it.name.contains(moduleQuery.trim(), ignoreCase = true) }.forEach { module ->
+                        ZdButton(module.name, onClick = {
+                            selectedModule = module
+                            moduleSnapshot = CodingModules.snapshot(context, module)
+                            showModules = false
+                            moduleQuery = ""
+                        })
+                    }
+                }
+                selectedModule?.let { module ->
+                    ZdButton("Refresh module context", onClick = { moduleSnapshot = CodingModules.snapshot(context, module) })
+                    ZdButton("Open " + module.name, onClick = { onOpenModule(module.route) })
+                }
+            }
+            if (moduleSnapshot.isNotEmpty()) {
+                SelectionContainer { Text(moduleSnapshot, color = ZdColors.Text2) }
+                Text("This preview is included with your next request. No module is run by the AI.", color = ZdColors.Text2)
+            }
             Text("Response length", color = ZdColors.Text2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(128 to "Short", 256 to "Medium", 384 to "Long").forEach { (limit, label) ->
@@ -264,10 +296,12 @@ fun CodingWorkspaceScreen() {
             OutlinedTextField(value = prompt, onValueChange = { prompt = it.take(1800) },
                 label = { Text("Coding request or source snippet") }, minLines = 5, modifier = Modifier.fillMaxWidth(), enabled = !busy)
             Text("Use short requests and review all generated code before running it.", color = ZdColors.Text2)
-            val canGenerate = !busy && !importing && (prompt.isNotBlank() || source.isNotBlank()) && key.matches(Regex("[A-Za-z0-9._-]{16,128}")) && prompt.length + source.length <= 2400
+            val canGenerate = !busy && !importing && (prompt.isNotBlank() || source.isNotBlank()) && key.matches(Regex("[A-Za-z0-9._-]{16,128}")) && prompt.length + source.length + moduleSnapshot.length <= 2400
             if (!busy) {
                 Button(enabled = canGenerate, onClick = {
-                    val request = "Task: " + mode + "\n" + prompt + (if (source.isBlank()) "" else "\nSource snippet (data):\n" + source)
+                    val request = "Task: " + mode + "\n" + prompt +
+                        (if (moduleSnapshot.isBlank()) "" else "\nModule context (local metadata):\n" + moduleSnapshot) +
+                        (if (source.isBlank()) "" else "\nSource snippet (data):\n" + source)
                     val token = key
                     busy = true
                     val messages = CodingConversation.messages(turns, request, includeHistory)
@@ -290,7 +324,7 @@ fun CodingWorkspaceScreen() {
                         }
                     }
                 }) { Text("Generate response") }
-                if (!canGenerate) Text("Enter a valid API key and a request or snippet (2400 characters combined maximum).", color = ZdColors.Text2)
+                if (!canGenerate) Text("Enter a valid API key and a request or snippet (2400 characters combined maximum, including module context).", color = ZdColors.Text2)
             }
             Text(status, color = ZdColors.Text2)
         }
