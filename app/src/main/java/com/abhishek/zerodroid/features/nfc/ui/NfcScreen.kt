@@ -114,6 +114,7 @@ fun NfcScreen(
                     if (!state.isNfcAvailable || !state.isNfcEnabled) {
                         item { ExternalReaderPanel() }
                     }
+                    item { NfcResearchSessionsPanel(null) }
                     item { NfcHexExplorer() }
                 }
             }
@@ -140,6 +141,7 @@ private fun HoldTagCard(title: String, detail: String) {
 private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
     item { NfcCapabilityPanel(state) }
+    item { NfcResearchSessionsPanel(state.lastTag) }
     item { ExternalReaderPanel() }
     item {
         ZdCard {
