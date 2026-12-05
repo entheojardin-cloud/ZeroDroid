@@ -99,6 +99,14 @@ fun NfcScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
+        com.abhishek.zerodroid.features.coding.ShareDiagnosticButton {
+            com.abhishek.zerodroid.features.coding.DiagnosticBridge.publish(
+                com.abhishek.zerodroid.features.coding.DiagnosticSource.NFC,
+                mapOf("controller_available" to if (state.isNfcAvailable) 1.0 else 0.0,
+                    "controller_enabled" to if (state.isNfcEnabled) 1.0 else 0.0,
+                    "tag_present" to if (state.lastTag != null) 1.0 else 0.0)
+            )
+        }
         ZdTabs(
             tabs = NfcTab.entries.map { if (it == NfcTab.READ) "Workspace" else it.label },
             selectedIndex = state.tab.ordinal,
