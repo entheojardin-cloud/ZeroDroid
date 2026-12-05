@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +43,9 @@ internal fun NfcHexExplorer() {
     var selected by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var offsetInput by remember(data) { mutableStateOf("") }
+    var offsetError by remember(data) { mutableStateOf(false) }
+    val fingerprint = remember(data) { if (data.isNotEmpty()) HexExplorer.sha256(data) else null }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -92,6 +96,10 @@ internal fun NfcHexExplorer() {
             }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Clear") }
             error?.let { Text(it, color = ZdColors.Critical, style = ZdType.Caption) }
             Text("$source · ${data.size} bytes", color = ZdColors.Text2, style = ZdType.Caption)
+            fingerprint?.let {
+                Text("SHA-256 · local file fingerprint", style = ZdType.Label, color = ZdColors.Accent)
+                Text(it, fontFamily = FontFamily.Monospace, style = ZdType.Caption, color = ZdColors.Text)
+            }
         }
         if (data.isNotEmpty()) {
             ZdCard {
@@ -99,6 +107,31 @@ internal fun NfcHexExplorer() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { page--; selected = page * HexExplorer.PAGE_BYTES }, enabled = page > 0 && !busy) { Text("Previous") }
                     OutlinedButton(onClick = { page++; selected = page * HexExplorer.PAGE_BYTES }, enabled = page + 1 < HexExplorer.pages(data) && !busy) { Text("Next") }
+                }
+                OutlinedTextField(
+                    value = offsetInput,
+                    onValueChange = { offsetInput = it; offsetError = false },
+                    label = { Text("Offset (decimal or 0x hex)") },
+                    singleLine = true,
+                    isError = offsetError,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(onClick = {
+                    val target = HexExplorer.parseOffset(offsetInput, data.size)
+                    if (target == null) {
+                        offsetError = true
+                    } else {
+                        page = target / HexExplorer.PAGE_BYTES
+                        selected = target
+                        offsetError = false
+                    }
+                }, enabled = !busy && offsetInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Jump to offset")
+                }
+                if (offsetError) {
+                    Text("Enter an offset from 0 to ${data.lastIndex} (inclusive).",
+                        style = ZdType.Caption, color = ZdColors.Critical)
                 }
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
                     HexExplorer.rows(data, page).forEach { row ->

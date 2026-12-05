@@ -3,6 +3,7 @@ package com.abhishek.zerodroid.features.nfc.domain
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.Locale
+import java.security.MessageDigest
 
 /** Bounded, read-only, format-neutral file analysis. No tag operations. */
 internal object HexExplorer {
@@ -43,6 +44,18 @@ internal object HexExplorer {
             Row(offset, (offset until minOf(end, offset + ROW_BYTES)).map { data[it].toInt() and 255 })
         }
     }
+
+    fun parseOffset(input: String, size: Int): Int? {
+        val value = input.trim()
+        val isHex = value.startsWith("0x", ignoreCase = true)
+        val digits = if (isHex) value.drop(2) else value
+        val pattern = if (isHex) Regex("[0-9a-fA-F]+") else Regex("[0-9]+")
+        if (!pattern.matches(digits)) return null
+        return digits.toIntOrNull(if (isHex) 16 else 10)?.takeIf { it in 0 until size }
+    }
+
+    fun sha256(data: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { hex(it.toInt()) }.lowercase(Locale.ROOT)
 
     fun hex(value: Int): String = String.format(Locale.ROOT, "%02X", value and 255)
     fun offset(value: Int): String = String.format(Locale.ROOT, "%04X", value)

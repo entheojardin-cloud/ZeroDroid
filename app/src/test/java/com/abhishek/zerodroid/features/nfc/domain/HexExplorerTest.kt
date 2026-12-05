@@ -31,6 +31,23 @@ class HexExplorerTest {
         }
     }
 
+    @Test fun offsetNavigationAcceptsDecimalAndPrefixedHex() {
+        assertEquals(64, HexExplorer.parseOffset("64", 100))
+        assertEquals(64, HexExplorer.parseOffset(" 0x40 ", 100))
+        assertEquals(99, HexExplorer.parseOffset("0X63", 100))
+        assertEquals(65535, HexExplorer.parseOffset("0xFFFF", HexExplorer.MAX_BYTES))
+        assertEquals(0, HexExplorer.parseOffset("0", 1))
+        listOf("", "-1", "+1", "0x", "FF", "0xGG", "100", "9999999999999999999").forEach {
+            assertNull(HexExplorer.parseOffset(it, 100))
+        }
+        assertNull(HexExplorer.parseOffset("0", 0))
+    }
+
+    @Test fun sha256MatchesKnownVectors() {
+        assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", HexExplorer.sha256(byteArrayOf()))
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", HexExplorer.sha256("abc".toByteArray(Charsets.US_ASCII)))
+    }
+
     @Test fun sampleIsExplicitlySynthetic() {
         assertTrue(String(HexExplorer.sample(), Charsets.US_ASCII).contains("SYNTHETIC DATA"))
         assertEquals(2, HexExplorer.pages(HexExplorer.sample()).coerceAtMost(2))
