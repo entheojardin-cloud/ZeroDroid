@@ -80,6 +80,15 @@ private fun BleContent(viewModel: BleViewModel, onOpenDevice: (String, String?, 
             autoStopMs = AUTO_STOP_MS,
             idleNote = if (scanState.devices.isEmpty()) "Scans run for 30 s" else "Results kept"
         )
+        if (scanState.devices.isNotEmpty()) {
+            com.abhishek.zerodroid.features.coding.ShareDiagnosticButton {
+                com.abhishek.zerodroid.features.coding.DiagnosticBridge.publish(
+                    com.abhishek.zerodroid.features.coding.DiagnosticSource.BLE,
+                    mapOf("device_count" to scanState.devices.size.toDouble(),
+                        "bluetooth_enabled" to if (scanState.isBluetoothEnabled) 1.0 else 0.0)
+                )
+            }
+        }
         ZdTabs(
             tabs = listOf("Devices", "HCI log"),
             selectedIndex = tab,
