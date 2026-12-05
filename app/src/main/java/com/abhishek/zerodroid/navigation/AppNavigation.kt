@@ -351,8 +351,23 @@ fun AppNavigation(shell: AppShellViewModel = hiltViewModel()) {
                         Box(Modifier.weight(1f)) { AiWorkspaceScreen() }
                     }
                 }
-                pushed("coding_workspace", "/tools/local-ai/coding", "Coding workspace", navController, emptyList()) {
-                    com.abhishek.zerodroid.features.coding.CodingWorkspaceScreen()
+                composable(
+                    "coding_workspace?module={module}",
+                    arguments = listOf(navArgument("module") { type = NavType.StringType; defaultValue = "" })
+                ) { entry ->
+                    Column(Modifier.fillMaxSize()) {
+                        ZdHeader(path = "/tools/local-ai/coding", title = "Coding workspace", onBack = { navController.popBackStack() })
+                        Box(Modifier.weight(1f)) {
+                            com.abhishek.zerodroid.features.coding.CodingWorkspaceScreen(
+                                initialModule = entry.arguments?.getString("module"),
+                                onOpenModule = { route ->
+                                    if (com.abhishek.zerodroid.features.coding.CodingModules.find(route) != null) {
+                                        navController.navigate(route) { launchSingleTop = true }
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
                 tool(ZeroDroidScreen.Ir, navController) { IrScreen() }
                 tool(ZeroDroidScreen.Uwb, navController) { UwbScreen() }
@@ -483,7 +498,13 @@ private fun NavGraphBuilder.pushed(
 ) {
     composable(route, arguments = args.map { navArgument(it) { type = NavType.StringType } }) {
         Column(Modifier.fillMaxSize()) {
-            ZdHeader(path = path, title = title, onBack = { navController.popBackStack() })
+            ZdHeader(path = path, title = title, onBack = { navController.popBackStack() }) {
+                if (com.abhishek.zerodroid.features.coding.CodingModules.find(route) != null) {
+                    ZdIconButton(ZdIcons.Help, contentDescription = "Ask local coding AI about this module", onClick = {
+                        navController.navigate("coding_workspace?module=" + Uri.encode(route))
+                    })
+                }
+            }
             Box(Modifier.weight(1f)) { content() }
         }
     }
@@ -514,6 +535,11 @@ private fun NavGraphBuilder.tool(
                 onBack = { if (!navController.popBackStack()) navController.navigateTopLevel(ZeroDroidScreen.Dashboard.route) }
             ) {
                 DemoDataAction(route = screen.route)
+                if (com.abhishek.zerodroid.features.coding.CodingModules.find(screen.route) != null) {
+                    ZdIconButton(ZdIcons.Help, contentDescription = "Ask local coding AI about this module", onClick = {
+                        navController.navigate("coding_workspace?module=" + Uri.encode(screen.route))
+                    })
+                }
                 if (hasHelp) {
                     ZdIconButton(ZdIcons.Help, contentDescription = "How this tool works", onClick = { showHelp = true })
                 }
