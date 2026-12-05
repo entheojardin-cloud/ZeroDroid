@@ -96,7 +96,7 @@ fun NfcScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (state.tab) {
-                NfcTab.READ -> readTab(state, onClear = viewModel::clearHistory)
+                NfcTab.READ -> readTab(state, viewModel, onClear = viewModel::clearHistory)
                 NfcTab.WRITE -> item {
                     NfcWritePanel(
                         writeResult = state.writeResult,
@@ -138,9 +138,10 @@ private fun HoldTagCard(title: String, detail: String) {
     }
 }
 
-private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
+private fun LazyListScope.readTab(state: NfcState, viewModel: NfcViewModel, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
     item { NfcCapabilityPanel(state) }
+    item { NfcLabPanel(state.labRun, viewModel::armLabTrial, viewModel::recordLabNoObservation, viewModel::cancelLabTrial, viewModel::resetLab) }
     item { NfcVScanQualityPanel(state.tagHistory) }
     item { NfcResearchSessionsPanel(state.lastTag) }
     item { ExternalReaderPanel() }

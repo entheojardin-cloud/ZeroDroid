@@ -11,6 +11,8 @@ import com.abhishek.zerodroid.core.di.NfcTagBus
 import com.abhishek.zerodroid.features.nfc.data.NfcRepository
 import com.abhishek.zerodroid.features.nfc.domain.MifareClassicReader
 import com.abhishek.zerodroid.features.nfc.domain.NfcState
+import com.abhishek.zerodroid.features.nfc.domain.NfcLabExperiments
+import com.abhishek.zerodroid.features.nfc.domain.NfcLabRun
 import com.abhishek.zerodroid.features.nfc.domain.NdefEditor
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,7 +72,9 @@ class NfcViewModel @Inject constructor(
                     val info = withContext(Dispatchers.IO) { nfcTagManager.parseTag(tag) }
                     lastTag = tag
                     if (backupUid?.contentEquals(tag.id) != true) { editorBackup = null; backupUid = null }
-                    _state.value = _state.value.copy(lastTag = info, editorBackupAvailable = editorBackup != null, writeResult = null)
+                    val current = _state.value
+                    _state.value = current.copy(lastTag = info, editorBackupAvailable = editorBackup != null, writeResult = null,
+                        labRun = if (current.tab == NfcTab.READ) NfcLabExperiments.discovery(current.labRun, info) else current.labRun)
                     info
                 }
                 repository.saveTag(tagInfo)
@@ -89,8 +93,26 @@ class NfcViewModel @Inject constructor(
     }
 
     fun setTab(tab: NfcTab) {
-        _state.value = _state.value.copy(tab = tab, writeResult = null)
+        _state.value = _state.value.copy(tab = tab, writeResult = null, labRun = _state.value.labRun.copy(armed = false))
     }
+
+    fun armLabTrial() {
+        val current = _state.value
+        if (current.tab == NfcTab.READ && current.isNfcAvailable && current.isNfcEnabled)
+            _state.value = current.copy(labRun = NfcLabExperiments.arm(current.labRun))
+    }
+
+    fun recordLabNoObservation() {
+        val current = _state.value
+        _state.value = current.copy(labRun = NfcLabExperiments.noObservation(current.labRun))
+    }
+
+    fun cancelLabTrial() {
+        val current = _state.value
+        _state.value = current.copy(labRun = current.labRun.copy(armed = false))
+    }
+
+    fun resetLab() { _state.value = _state.value.copy(labRun = NfcLabRun()) }
 
     /** Reads every sector of a MIFARE Classic tag with default plus custom keys. */
     private fun readMifare(tag: Tag) {

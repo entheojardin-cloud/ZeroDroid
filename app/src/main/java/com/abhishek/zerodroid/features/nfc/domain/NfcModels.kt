@@ -39,7 +39,8 @@ data class NfcState(
     val emulatedPayload: String = "ZeroDroid HCE",
     val emulatedIsUrl: Boolean = false,
     val editorBusy: Boolean = false,
-    val editorBackupAvailable: Boolean = false
+    val editorBackupAvailable: Boolean = false,
+    val labRun: NfcLabRun = NfcLabRun()
 ) {
     val writeMode: Boolean get() = tab == NfcTab.WRITE
 }
