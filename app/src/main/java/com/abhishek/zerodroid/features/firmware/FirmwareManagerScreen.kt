@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ fun FirmwareManagerScreen() {
     var expected by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("No file inspected.") }
     var busy by remember { mutableStateOf(false) }
+    var restorePreview by remember { mutableStateOf<List<FirmwareInspection>?>(null) }
     fun record(result: FirmwareInspection) {
         inventory = FirmwareInventory.add(inventory, result)
         FirmwareInventory.save(context, inventory)
@@ -70,6 +73,66 @@ fun FirmwareManagerScreen() {
                 }
             }
         }
+    }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null && !busy) {
+            val snapshot = inventory.toList()
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        resolver.openOutputStream(uri, "wt")?.use { stream ->
+                            stream.write(FirmwareInventoryBackup.encode(snapshot).toByteArray(Charsets.UTF_8))
+                        } ?: error("Cannot open backup destination")
+                    }
+                    status = "Inventory backup exported: ${snapshot.size} records."
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    status = "Backup export failed."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) {
+            busy = true
+            scope.launch {
+                try {
+                    restorePreview = withContext(Dispatchers.IO) {
+                        resolver.openInputStream(uri)?.use { FirmwareInventoryBackup.read(it) }
+                            ?: error("Cannot open backup")
+                    }
+                    status = "Backup parsed. Review before restoring."
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    status = "Backup rejected: invalid, unreadable or too large. Inventory unchanged."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    restorePreview?.let { imported ->
+        val merged = FirmwareInventoryBackup.merge(inventory, imported)
+        val added = merged.size - inventory.size
+        AlertDialog(
+            onDismissRequest = { restorePreview = null },
+            title = { Text("Restore inventory metadata?") },
+            text = { Text("${imported.size} records in backup; ${added} new records fit. Existing records are preserved. Imported hashes are untrusted metadata until independently verified.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    inventory = merged
+                    FirmwareInventory.save(context, inventory)
+                    restorePreview = null
+                    status = "Restore finished: ${added} new records added."
+                }) { Text("Merge records") }
+            },
+            dismissButton = { TextButton(onClick = { restorePreview = null }) { Text("Cancel") } }
+        )
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -143,6 +206,14 @@ fun FirmwareManagerScreen() {
             }
         }
         ZdCard {
+            Text("Inventory backup and restore", style = ZdType.Heading, color = ZdColors.Text)
+            Text("Portable JSON metadata only. No firmware images, hardware dumps, credentials or USB access are included.", color = ZdColors.Text2)
+            if (!busy) {
+                ZdButton("Export inventory backup", onClick = { backupPicker.launch("zerodroid-firmware-inventory.json") })
+                ZdButton("Import inventory backup", onClick = { restorePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
+            }
+        }
+        ZdCard {
             Text("Hardware compatibility checklist", style = ZdType.Heading, color = ZdColors.Text)
             Text("ESP32-S3 development boards: exact model and flash configuration must be confirmed.", color = ZdColors.Text2)
             Text("T-Embed CC1101: firmware support not verified.", color = ZdColors.Text2)
@@ -152,7 +223,7 @@ fun FirmwareManagerScreen() {
         ZdCard {
             Text("Board readiness", style = ZdType.Heading, color = ZdColors.Text)
             Text("T-Embed CC1101 Plus: unverified. Confirm exact board revision and use manufacturer-approved firmware.", color = ZdColors.Text2)
-            Text("Backup and recovery: not available in this preview. No physical connection or flash operation is attempted.", color = ZdColors.Text2)
+            Text("Inventory backup is available. Physical firmware backup and recovery are not implemented. No flash operation is attempted.", color = ZdColors.Text2)
         }
     }
 }
