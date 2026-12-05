@@ -18,3 +18,8 @@ The separate text-only Coding workspace is available from Tools > Local AI. It u
 On the prepared Samsung S21 Termux installation, run `~/models/orion/start-coder.sh` when needed. The launcher binds only to 127.0.0.1:8766, requires a private local API key from `~/models/orion/coder-api.key`, and uses two CPU threads, a 1536-token context, and one inference slot. Keep the key private; enter it directly in the coding screen. Stop the server with Ctrl-C when finished. SmolLM2 remains installed separately.
 
 The preview accepts short text requests and displays a copyable response. It does not read or change project files, execute commands, call tools, store conversation history, or transmit prompts to a cloud service. Review generated code independently before use. The screen may fail on large requests; reduce the snippet size and retry. Hardware performance varies with available memory.
+
+
+## Alpha 48 conversation workspace
+
+The coding screen retains up to eight recent completed exchanges in memory. Conversation context is optional; complete recent user/assistant pairs are included only within an approximate UTF-8 byte budget, not a model-token guarantee. Response limits are 128, 256 or 384 tokens. Fenced code is separated from prose and can be copied individually. The conversation can be exported as a user-selected text file; this includes requests, pasted source and responses, but not the API key. No session is automatically written to disk and no code is executed. The existing loopback-only connection and opt-in encrypted key storage are unchanged.
