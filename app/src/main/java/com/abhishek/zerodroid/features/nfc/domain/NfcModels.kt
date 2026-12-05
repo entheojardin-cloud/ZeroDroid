@@ -21,7 +21,7 @@ enum class NdefContentType {
     URI, TEXT, MIME, SMART_POSTER, WIFI, VCARD, UNKNOWN
 }
 
-enum class NfcTab(val label: String) { READ("Read"), WRITE("Editor"), MIFARE("MIFARE"), EMULATE("Emulate") }
+enum class NfcTab(val label: String) { READ("Read"), WRITE("Editor"), MIFARE("MIFARE"), EMULATE("Emulate"), HEX("Hex") }
 
 data class NfcState(
     val isNfcAvailable: Boolean = false,

@@ -53,16 +53,21 @@ fun NfcScreen(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
 
-    if (!state.isNfcAvailable) {
+    if (state.tab != NfcTab.HEX && !state.isNfcAvailable) {
+        Column(Modifier.fillMaxSize()) {
+            ZdButton("Open offline hex explorer", onClick = { viewModel.setTab(NfcTab.HEX) }, modifier = Modifier.padding(16.dp).fillMaxWidth())
         ZdStatePanel(
             kicker = "Not on this phone",
             icon = ZdIcons.Nfc,
             title = "Your phone has no NFC chip",
             body = "NFC reads tags and cards over a few centimetres at 13.56 MHz. This phone doesn’t report an NFC controller."
         )
+        }
         return
     }
-    if (!state.isNfcEnabled) {
+    if (state.tab != NfcTab.HEX && !state.isNfcEnabled) {
+        Column(Modifier.fillMaxSize()) {
+            ZdButton("Open offline hex explorer", onClick = { viewModel.setTab(NfcTab.HEX) }, modifier = Modifier.padding(16.dp).fillMaxWidth())
         ZdStatePanel(
             kicker = "NFC is off",
             kickerColor = ZdColors.Medium,
@@ -74,6 +79,7 @@ fun NfcScreen(
             },
             primaryIcon = ZdIcons.Settings
         )
+        }
         return
     }
 
@@ -104,6 +110,7 @@ fun NfcScreen(
                 }
                 NfcTab.MIFARE -> mifareTab(state, viewModel, context)
                 NfcTab.EMULATE -> item { EmulatePanel(state, viewModel) }
+                NfcTab.HEX -> item { NfcHexExplorer() }
             }
         }
     }
