@@ -35,13 +35,14 @@ fun FirmwareManagerScreen() {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
-    var inventory by remember { mutableStateOf(emptyList<FirmwareInspection>()) }
+    var inventory by remember { mutableStateOf(FirmwareInventory.load(context)) }
     var selected by remember { mutableStateOf<FirmwareInspection?>(null) }
     var expected by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("No file inspected.") }
     var busy by remember { mutableStateOf(false) }
     fun record(result: FirmwareInspection) {
-        inventory = (listOf(result) + inventory.filterNot { it.sha256 == result.sha256 && it.name == result.name }).take(30)
+        inventory = FirmwareInventory.add(inventory, result)
+        FirmwareInventory.save(context, inventory)
         selected = result
         expected = ""
         status = "Inspection finished. Compatibility remains unverified."
@@ -117,14 +118,36 @@ fun FirmwareManagerScreen() {
             }
         }
         ZdCard {
-            Text("Session inventory (${inventory.size})", style = ZdType.Heading, color = ZdColors.Text)
-            Text("Metadata only; cleared when this screen is recreated.", color = ZdColors.Text2)
+            Text("Saved inventory (${inventory.size})", style = ZdType.Heading, color = ZdColors.Text)
+            Text("Saved on this device: metadata only, no firmware binaries or file access permissions.", color = ZdColors.Text2)
             inventory.forEach { item ->
                 ZdButton(item.name, onClick = { selected = item; expected = "" })
             }
             if (inventory.isNotEmpty() && !busy) {
-                ZdButton("Clear inventory", onClick = { inventory = emptyList(); selected = null; expected = ""; status = "Inventory cleared." })
+                ZdButton("Remove selected record", onClick = {
+                    selected?.let { item ->
+                        inventory = inventory.filterNot { it.name == item.name && it.sha256 == item.sha256 }
+                        FirmwareInventory.save(context, inventory)
+                        selected = null
+                        expected = ""
+                        status = "Record removed."
+                    }
+                })
+                ZdButton("Clear inventory", onClick = {
+                    inventory = emptyList()
+                    FirmwareInventory.save(context, inventory)
+                    selected = null
+                    expected = ""
+                    status = "Inventory cleared."
+                })
             }
+        }
+        ZdCard {
+            Text("Hardware compatibility checklist", style = ZdType.Heading, color = ZdColors.Text)
+            Text("ESP32-S3 development boards: exact model and flash configuration must be confirmed.", color = ZdColors.Text2)
+            Text("T-Embed CC1101: firmware support not verified.", color = ZdColors.Text2)
+            Text("T-Embed CC1101 Plus: hardware revision and manufacturer image must be verified independently.", color = ZdColors.Text2)
+            Text("Before a future update: match board revision, confirm vendor source and image authenticity, and preserve a verified recovery copy.", color = ZdColors.Text2)
         }
         ZdCard {
             Text("Board readiness", style = ZdType.Heading, color = ZdColors.Text)
