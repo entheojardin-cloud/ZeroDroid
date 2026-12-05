@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.abhishek.zerodroid.features.nfc.data.NfcLocalRecordStore
 import com.abhishek.zerodroid.features.nfc.domain.NfcLabRecords
+import com.abhishek.zerodroid.features.nfc.domain.NfcWorkspace
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
@@ -103,7 +104,8 @@ class NfcViewModel @Inject constructor(
                     val current = _state.value
                     val nextLab = if (trialWasArmed && trialGeneration == labTrialGeneration && current.tab == NfcTab.READ)
                         NfcLabExperiments.discovery(current.labRun, info) else current.labRun
-                    _state.value = persistLab(current.copy(lastTag = info, editorBackupAvailable = editorBackup != null, writeResult = null), nextLab)
+                    _state.value = persistLab(current.copy(lastTag = info, editorBackupAvailable = editorBackup != null, writeResult = null,
+                        researchTechnologies = NfcWorkspace.sanitizedTechnologies(info.techList)), nextLab)
                     info
                 }
                 repository.saveTag(tagInfo)
@@ -269,6 +271,7 @@ class NfcViewModel @Inject constructor(
     }
 
     fun clearHistory() {
+        _state.value = _state.value.copy(researchTechnologies = null)
         viewModelScope.launch { repository.clearHistory() }
     }
 
@@ -285,6 +288,7 @@ class NfcViewModel @Inject constructor(
             editorBackupAvailable = false,
             isNfcAvailable = true,
             isNfcEnabled = true,
+            researchTechnologies = null,
             lastTag = DemoData.nfcTag,
             tagHistory = listOf(DemoData.nfcTag) + _state.value.tagHistory
         )

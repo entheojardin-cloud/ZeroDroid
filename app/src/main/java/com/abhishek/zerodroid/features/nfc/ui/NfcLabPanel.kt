@@ -34,7 +34,7 @@ internal fun NfcLabPanel(run: NfcLabRun, onArm: () -> Unit, onNoObservation: () 
     onRetrySave: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     var authorized by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var exerciseRun by rememberSaveable { mutableStateOf(false) }

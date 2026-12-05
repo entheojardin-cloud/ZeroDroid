@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.abhishek.zerodroid.core.ui.zd.ZdCard
 import com.abhishek.zerodroid.core.ui.zd.ZdStat
 import com.abhishek.zerodroid.features.nfc.domain.NfcResearchSessions
-import com.abhishek.zerodroid.features.nfc.domain.NfcTagInfo
 import com.abhishek.zerodroid.ui.theme.ZdColors
 import com.abhishek.zerodroid.ui.theme.ZdType
 import java.io.File
@@ -42,7 +41,7 @@ private fun saveResearch(file: AtomicFile, sessions: List<NfcResearchSessions.Se
 }
 
 @Composable
-internal fun NfcResearchSessionsPanel(tag: NfcTagInfo?) {
+internal fun NfcResearchSessionsPanel(technologies: List<String>?) {
     val context = LocalContext.current
     val file = remember(context) { AtomicFile(File(context.noBackupFilesDir, "nfc-research-v1.json")) }
     val initial = remember(file) { loadResearch(file) }
@@ -82,14 +81,15 @@ internal fun NfcResearchSessionsPanel(tag: NfcTagInfo?) {
         }
         if (session != null) {
             OutlinedButton(onClick = {
-                if (tag != null) {
+                if (technologies != null) {
                     val next = sessions.toMutableList()
-                    next[selected] = session.copy(observations = session.observations + NfcResearchSessions.capture(tag.techList))
+                    next[selected] = session.copy(observations = session.observations + NfcResearchSessions.capture(technologies))
                     commit(next, selected)
                 }
-            }, enabled = !blocked && tag != null && session.observations.size < NfcResearchSessions.MAX_OBSERVATIONS,
+            }, enabled = !blocked && technologies != null && session.observations.size < NfcResearchSessions.MAX_OBSERVATIONS,
                 modifier = Modifier.fillMaxWidth()) { Text("Save latest discovery summary") }
-            Text("The saved result is the last Android discovery, not a new scan.", style = ZdType.Caption)
+            Text(if (technologies == null) "No physical discovery in this workspace yet. Go to Scan & identify and present a test tag."
+                else "Ready to save the latest physical discovery. This does not perform a new scan.", style = ZdType.Caption)
             session.observations.forEachIndexed { i, obs ->
                 ZdStat("Reading ${i + 1}", obs.families.joinToString(" · ").ifEmpty { "Not reported" })
                 Text(obs.ndef + " · " + if (obs.isoDep) "ISO-DEP reported" else "ISO-DEP not reported", style = ZdType.Caption)

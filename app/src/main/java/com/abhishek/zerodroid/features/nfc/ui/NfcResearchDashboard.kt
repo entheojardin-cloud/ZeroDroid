@@ -20,10 +20,10 @@ internal fun NfcResearchDashboard(state: NfcState) {
             else -> "Available"
         })
         ZdStat("Recorded lab trials", result.trials.toString())
-        ZdStat("Discovery fraction", result.discoveryRate)
-        ZdStat("NFC-V metadata fraction", result.metadataRate)
+        ZdStat("Recorded discovery success", result.discoveryRate)
+        ZdStat("NFC-V metadata success", result.metadataRate)
         ZdStat("Local experiment storage", state.labStorageStatus)
-        Text("Discovery fraction includes manually reported no-discovery trials. Metadata fraction uses only detected NFC-V trials. These are descriptive fractions, not calibrated RF measurements or security ratings.", style = ZdType.Caption, color = ZdColors.Text2)
-        Text("Read: physical lab and USB inventory. Hex: offline research and file tools. USB compatibility remains unverified until hardware validation.", style = ZdType.Caption, color = ZdColors.Text2)
+        Text("Discovery success includes manually reported no-discovery trials. Metadata success uses only detected NFC-V trials. These are descriptive fractions, not calibrated RF measurements or security ratings.", style = ZdType.Caption, color = ZdColors.Text2)
+        Text("Results update from the same physical lab records. USB compatibility remains unverified until hardware validation.", style = ZdType.Caption, color = ZdColors.Text2)
     }
 }

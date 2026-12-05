@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import com.abhishek.zerodroid.core.ui.zd.ZdStatePanel
 import com.abhishek.zerodroid.core.ui.zd.ZdTabs
 import com.abhishek.zerodroid.core.ui.zd.ZdTextField
 import com.abhishek.zerodroid.features.nfc.domain.NfcState
+import com.abhishek.zerodroid.features.nfc.domain.NfcWorkspace
 import com.abhishek.zerodroid.features.nfc.domain.NfcTab
 import com.abhishek.zerodroid.features.nfc.viewmodel.NfcViewModel
 import com.abhishek.zerodroid.ui.theme.ZdColors
@@ -52,10 +54,17 @@ fun NfcScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
+    var selectedSection by rememberSaveable { mutableStateOf(NfcWorkspace.Section.HOME.name) }
+    val live = state.isNfcAvailable && state.isNfcEnabled && state.tab == NfcTab.READ
+    val section = NfcWorkspace.resolve(NfcWorkspace.Section.valueOf(selectedSection), live)
+    fun openSection(target: NfcWorkspace.Section) {
+        if (target != NfcWorkspace.Section.LAB) viewModel.cancelLabTrial()
+        selectedSection = target.name
+    }
 
     if (state.tab != NfcTab.HEX && !state.isNfcAvailable) {
         Column(Modifier.fillMaxSize()) {
-            ZdButton("Open offline hex explorer", onClick = { viewModel.setTab(NfcTab.HEX) }, modifier = Modifier.padding(16.dp).fillMaxWidth())
+            ZdButton("Open offline NFC tools", onClick = { openSection(NfcWorkspace.Section.HOME); viewModel.setTab(NfcTab.HEX) }, modifier = Modifier.padding(16.dp).fillMaxWidth())
         ZdStatePanel(
             kicker = "Not on this phone",
             icon = ZdIcons.Nfc,
@@ -67,7 +76,7 @@ fun NfcScreen(
     }
     if (state.tab != NfcTab.HEX && !state.isNfcEnabled) {
         Column(Modifier.fillMaxSize()) {
-            ZdButton("Open offline hex explorer", onClick = { viewModel.setTab(NfcTab.HEX) }, modifier = Modifier.padding(16.dp).fillMaxWidth())
+            ZdButton("Open offline NFC tools", onClick = { openSection(NfcWorkspace.Section.HOME); viewModel.setTab(NfcTab.HEX) }, modifier = Modifier.padding(16.dp).fillMaxWidth())
         ZdStatePanel(
             kicker = "NFC is off",
             kickerColor = ZdColors.Medium,
@@ -87,16 +96,20 @@ fun NfcScreen(
         ZdTabs(
             tabs = NfcTab.entries.map { it.label },
             selectedIndex = state.tab.ordinal,
-            onSelect = { viewModel.setTab(NfcTab.entries[it]) },
+            onSelect = {
+                val target = NfcTab.entries[it]
+                openSection(if (target == NfcTab.HEX) NfcWorkspace.Section.FILES else NfcWorkspace.Section.HOME)
+                viewModel.setTab(target)
+            },
             modifier = Modifier.padding(horizontal = 16.dp)
         )
-        LazyColumn(
+        key(state.tab, section) { LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (state.tab) {
-                NfcTab.READ -> readTab(state, viewModel, onClear = viewModel::clearHistory)
+                NfcTab.READ, NfcTab.HEX -> workspaceTab(state, section, ::openSection, viewModel)
                 NfcTab.WRITE -> item {
                     NfcWritePanel(
                         writeResult = state.writeResult,
@@ -110,16 +123,9 @@ fun NfcScreen(
                 }
                 NfcTab.MIFARE -> mifareTab(state, viewModel, context)
                 NfcTab.EMULATE -> item { EmulatePanel(state, viewModel) }
-                NfcTab.HEX -> {
-                    if (!state.isNfcAvailable || !state.isNfcEnabled) {
-                        item { ExternalReaderPanel() }
-                    }
-                    item { NfcResearchDashboard(state) }
-                    item { NfcResearchSessionsPanel(null) }
-                    item { NfcHexExplorer() }
-                }
+
             }
-        }
+        } }
     }
 }
 
@@ -139,22 +145,33 @@ private fun HoldTagCard(title: String, detail: String) {
     }
 }
 
-private fun LazyListScope.readTab(state: NfcState, viewModel: NfcViewModel, onClear: () -> Unit) {
-    item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
-    item { NfcResearchDashboard(state) }
-    item { NfcCapabilityPanel(state) }
-    item { NfcLabPanel(state.labRun, viewModel::armLabTrial, viewModel::recordLabNoObservation, viewModel::cancelLabTrial, viewModel::resetLab, state.labStorageStatus, state.labStorageBlocked, viewModel::retryLabSave) }
-    item { NfcVScanQualityPanel(state.tagHistory) }
-    item { NfcResearchSessionsPanel(state.lastTag) }
-    item { ExternalReaderPanel() }
+private fun LazyListScope.workspaceTab(state: NfcState, section: NfcWorkspace.Section,
+    onSelect: (NfcWorkspace.Section) -> Unit, viewModel: NfcViewModel) {
+    val live = state.isNfcAvailable && state.isNfcEnabled && state.tab == NfcTab.READ
+    val target = NfcWorkspace.resolve(section, live)
     item {
-        ZdCard {
-            Text("Native NFC / RFID · 13.56 MHz", style = ZdType.Label, color = ZdColors.Accent)
-            Text("NFC-A, NFC-B, NFC-F, NFC-V and ISO-DEP: inspect technologies reported by Android.", style = ZdType.Caption, color = ZdColors.Text2)
-            Text("MIFARE Classic, Ultralight and NFC Barcode: available only when the controller reports them for a tag.", style = ZdType.Caption, color = ZdColors.Text2)
-            Text("125 / 134.2 kHz and UHF RFID require external readers. No tag detected does not prove that no tag is present.", style = ZdType.Caption, color = ZdColors.Text2)
-        }
+        NfcWorkspaceNavigation(state.copy(isNfcEnabled = live), target, onSelect)
     }
+    when (target) {
+        NfcWorkspace.Section.HOME -> item { NfcResearchDashboard(state) }
+        NfcWorkspace.Section.SCAN -> scanTab(state, viewModel::clearHistory)
+        NfcWorkspace.Section.LAB -> {
+            item { NfcResearchDashboard(state) }
+            item { NfcLabPanel(state.labRun, viewModel::armLabTrial, viewModel::recordLabNoObservation,
+                viewModel::cancelLabTrial, viewModel::resetLab, state.labStorageStatus,
+                state.labStorageBlocked, viewModel::retryLabSave) }
+            item { NfcVScanQualityPanel(state.tagHistory) }
+        }
+        NfcWorkspace.Section.SESSIONS -> item { NfcResearchSessionsPanel(state.researchTechnologies) }
+        NfcWorkspace.Section.HARDWARE -> item { ExternalReaderPanel() }
+        NfcWorkspace.Section.FILES -> item { NfcHexExplorer() }
+    }
+}
+
+private fun LazyListScope.scanTab(state: NfcState, onClear: () -> Unit) {
+    item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
+    item { NfcCapabilityPanel(state) }
+    item { NfcVScanQualityPanel(state.tagHistory) }
     state.lastTag?.let { tag ->
         item { ZdSectionLabel("Last tag") }
         item { NfcTagCard(tag = tag, showExport = true) }
