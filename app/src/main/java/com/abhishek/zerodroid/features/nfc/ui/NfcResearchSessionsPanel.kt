@@ -112,4 +112,5 @@ internal fun NfcResearchSessionsPanel(tag: NfcTagInfo?) {
         if (confirmDelete) OutlinedButton(onClick = { confirmDelete = false }) { Text("Cancel") }
         if (message.isNotBlank()) Text(message, style = ZdType.Caption, color = ZdColors.Text2)
     }
+    if (session != null && !blocked) NfcResearchReviewPanel(session)
 }
