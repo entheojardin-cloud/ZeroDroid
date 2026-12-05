@@ -101,6 +101,15 @@ private fun WifiContent(viewModel: WifiViewModel) {
             idleNote = if (accessPoints.isEmpty()) "Scans run for 30 s" else "Results kept"
         )
 
+        if (accessPoints.isNotEmpty()) {
+            com.abhishek.zerodroid.features.coding.ShareDiagnosticButton {
+                com.abhishek.zerodroid.features.coding.DiagnosticBridge.publish(
+                    com.abhishek.zerodroid.features.coding.DiagnosticSource.WIFI,
+                    mapOf("network_count" to accessPoints.size.toDouble(),
+                        "weak_security_count" to accessPoints.count { WifiAssessment.isWeak(it.security) }.toDouble())
+                )
+            }
+        }
         if (accessPoints.isEmpty() && !isScanning) {
             ZdStatePanel(
                 kicker = if (scanError != null) "Scan failed" else "Ready",
