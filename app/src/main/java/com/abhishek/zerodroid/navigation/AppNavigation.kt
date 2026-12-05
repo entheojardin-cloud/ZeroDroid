@@ -500,7 +500,7 @@ private fun NavGraphBuilder.pushed(
         Column(Modifier.fillMaxSize()) {
             ZdHeader(path = path, title = title, onBack = { navController.popBackStack() }) {
                 if (com.abhishek.zerodroid.features.coding.CodingModules.find(route) != null) {
-                    ZdIconButton(ZdIcons.Help, contentDescription = "Ask local coding AI about this module", onClick = {
+                    ZdIconButton(ZdIcons.Terminal, contentDescription = "Ask local coding AI about this module", onClick = {
                         navController.navigate("coding_workspace?module=" + Uri.encode(route))
                     })
                 }
@@ -536,7 +536,7 @@ private fun NavGraphBuilder.tool(
             ) {
                 DemoDataAction(route = screen.route)
                 if (com.abhishek.zerodroid.features.coding.CodingModules.find(screen.route) != null) {
-                    ZdIconButton(ZdIcons.Help, contentDescription = "Ask local coding AI about this module", onClick = {
+                    ZdIconButton(ZdIcons.Terminal, contentDescription = "Ask local coding AI about this module", onClick = {
                         navController.navigate("coding_workspace?module=" + Uri.encode(screen.route))
                     })
                 }
