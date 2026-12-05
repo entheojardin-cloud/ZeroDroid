@@ -345,11 +345,15 @@ fun AppNavigation(shell: AppShellViewModel = hiltViewModel()) {
                 tool(ZeroDroidScreen.Nfc, navController) { NfcScreen() }
                 tool(ZeroDroidScreen.LocalAi, navController) {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            com.abhishek.zerodroid.core.ui.zd.ZdButton("Open chat", onClick = { navController.navigate("local_chat") })
                             com.abhishek.zerodroid.core.ui.zd.ZdButton("Coding workspace", onClick = { navController.navigate("coding_workspace") })
                         }
                         Box(Modifier.weight(1f)) { AiWorkspaceScreen() }
                     }
+                }
+                pushed("local_chat", "/tools/local-ai/chat", "Local AI Chat", navController, emptyList()) {
+                    com.abhishek.zerodroid.features.coding.LocalChatScreen()
                 }
                 composable(
                     "coding_workspace?module={module}",
