@@ -154,7 +154,7 @@ class DashboardViewModelTest {
 
         val support = vm().toolSupport
 
-        assertEquals(28, support.total)
+        assertEquals(29, support.total)
         assertTrue(support.supported < support.total)
         assertTrue("no IR blaster" in support.missing)
         assertTrue("no UWB" in support.missing)
