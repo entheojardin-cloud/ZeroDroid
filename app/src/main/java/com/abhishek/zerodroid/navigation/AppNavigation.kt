@@ -343,7 +343,17 @@ fun AppNavigation(shell: AppShellViewModel = hiltViewModel()) {
                     })
                 }
                 tool(ZeroDroidScreen.Nfc, navController) { NfcScreen() }
-                tool(ZeroDroidScreen.LocalAi, navController) { AiWorkspaceScreen() }
+                tool(ZeroDroidScreen.LocalAi, navController) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            com.abhishek.zerodroid.core.ui.zd.ZdButton("Coding workspace", onClick = { navController.navigate("coding_workspace") })
+                        }
+                        Box(Modifier.weight(1f)) { AiWorkspaceScreen() }
+                    }
+                }
+                pushed("coding_workspace", "/tools/local-ai/coding", "Coding workspace", navController, emptyList()) {
+                    com.abhishek.zerodroid.features.coding.CodingWorkspaceScreen()
+                }
                 tool(ZeroDroidScreen.Ir, navController) { IrScreen() }
                 tool(ZeroDroidScreen.Uwb, navController) { UwbScreen() }
                 tool(ZeroDroidScreen.Usb, navController) {
