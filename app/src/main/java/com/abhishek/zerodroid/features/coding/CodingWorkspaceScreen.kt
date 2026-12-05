@@ -11,7 +11,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -193,7 +192,7 @@ fun CodingWorkspaceScreen() {
             Text("Qwen2.5-Coder 1.5B · local text inference", color = ZdColors.Text2)
             Text(serverStatus, color = ZdColors.Text)
             Text("Endpoint: 127.0.0.1:8766. Local requests only; no automatic execution.", color = ZdColors.Text2)
-            OutlinedTextField(value = key, onValueChange = { key = it.take(128) },
+            OutlinedTextField(value = key, onValueChange = { key = it.trim().take(128) }, enabled = !busy,
                 label = { Text("Local server API key") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -220,12 +219,12 @@ fun CodingWorkspaceScreen() {
                 if (!busy) ZdButton("Remove source", onClick = { source = ""; sourceName = "" })
             }
             OutlinedTextField(value = prompt, onValueChange = { prompt = it.take(1800) },
-                label = { Text("Coding request or source snippet") }, minLines = 5, modifier = Modifier.fillMaxWidth())
+                label = { Text("Coding request or source snippet") }, minLines = 5, modifier = Modifier.fillMaxWidth(), enabled = !busy)
             Text("Use short requests and review all generated code before running it.", color = ZdColors.Text2)
             val canGenerate = !busy && !importing && (prompt.isNotBlank() || source.isNotBlank()) && key.matches(Regex("[A-Za-z0-9._-]{16,128}")) && prompt.length + source.length <= 2400
             if (!busy) {
                 Button(enabled = canGenerate, onClick = {
-                    val request = "Task: " + mode + "\\n" + prompt + if (source.isBlank()) "" else "\\nSource snippet (data):\\n" + source
+                    val request = "Task: " + mode + "\n" + prompt + (if (source.isBlank()) "" else "\nSource snippet (data):\n" + source)
                     val token = key
                     busy = true
                     output = ""
@@ -256,7 +255,7 @@ fun CodingWorkspaceScreen() {
                 })
             }
         }
-        if (!busy) ZdButton("Clear session", onClick = {
+        if (!busy && !importing) ZdButton("Clear session", onClick = {
             prompt = ""; source = ""; sourceName = ""; output = ""; status = "Session cleared. API key retained."
         })
         Text("Prompts and responses stay in screen memory. Optional saved key is encrypted by Android Keystore. Imported text is sent only when you generate a response.", color = ZdColors.Text2)
