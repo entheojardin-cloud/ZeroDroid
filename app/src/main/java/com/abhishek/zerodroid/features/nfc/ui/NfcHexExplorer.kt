@@ -76,7 +76,7 @@ internal fun NfcHexExplorer() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ZdCard {
             Text("HEX EXPLORER · READ ONLY", style = ZdType.Label, color = ZdColors.Accent)
-            Text("Inspect your own files or synthetic laboratory data. Nothing is written to tags or files. Data stays in this screen's memory and is cleared when you leave.", style = ZdType.Caption, color = ZdColors.Text2)
+            Text("Inspect your own files or synthetic laboratory data. No tags or input files are modified. Analysis data stays in memory unless you explicitly export a report.", style = ZdType.Caption, color = ZdColors.Text2)
             Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (busy) "Reading…" else "Open local file (up to 64 KiB)")
             }
@@ -146,6 +146,10 @@ internal fun NfcHexExplorer() {
                     }
                 }
             }
+            BinaryAnalysisPanel(data = data, selected = selected, onJump = { target ->
+                page = target / HexExplorer.PAGE_BYTES
+                selected = target
+            })
             selected?.takeIf { it in data.indices }?.let { index ->
                 val value = data[index].toInt() and 255
                 ZdCard {
