@@ -110,7 +110,12 @@ fun NfcScreen(
                 }
                 NfcTab.MIFARE -> mifareTab(state, viewModel, context)
                 NfcTab.EMULATE -> item { EmulatePanel(state, viewModel) }
-                NfcTab.HEX -> item { NfcHexExplorer() }
+                NfcTab.HEX -> {
+                    if (!state.isNfcAvailable || !state.isNfcEnabled) {
+                        item { ExternalReaderPanel() }
+                    }
+                    item { NfcHexExplorer() }
+                }
             }
         }
     }
@@ -135,6 +140,7 @@ private fun HoldTagCard(title: String, detail: String) {
 private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
     item { NfcCapabilityPanel(state) }
+    item { ExternalReaderPanel() }
     item {
         ZdCard {
             Text("Native NFC / RFID · 13.56 MHz", style = ZdType.Label, color = ZdColors.Accent)
