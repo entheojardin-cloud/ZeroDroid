@@ -117,6 +117,19 @@ private fun ReadingsTab(viewModel: SensorViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            com.abhishek.zerodroid.features.coding.ShareDiagnosticButton {
+                val values = mutableMapOf<String, Double>()
+                if (barometer.isAvailable) values["pressure_hpa"] = floorState.pressureHpa.toDouble()
+                if (accelerometer.isAvailable) values["vibration_peak_ms2"] = vibration.peakMagnitude.toDouble()
+                if (magnetometer.isAvailable) values["magnetic_deviation_ut"] = metal.deviation.toDouble()
+                val finite = values.filterValues { it.isFinite() }
+                if (finite.isNotEmpty()) {
+                    com.abhishek.zerodroid.features.coding.DiagnosticBridge.publish(
+                        com.abhishek.zerodroid.features.coding.DiagnosticSource.SENSORS, finite)
+                } else error("No readings available")
+            }
+        }
         item { ZdSectionLabel("Motion") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
