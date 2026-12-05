@@ -134,6 +134,7 @@ private fun HoldTagCard(title: String, detail: String) {
 
 private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
+    item { NfcCapabilityPanel(state) }
     item {
         ZdCard {
             Text("Native NFC / RFID · 13.56 MHz", style = ZdType.Label, color = ZdColors.Accent)
