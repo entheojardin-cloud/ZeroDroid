@@ -9,3 +9,12 @@ Architecture review reference: [Local-LLM](https://github.com/Leo00703/Local-LLM
 ## Alpha 39 embedded backend
 
 Uses Google LiteRT-LM Android 0.18.0 (CPU, arm64). Import the pinned 614 MB Qwen3-0.6B model via Android document picker; SHA-256 is checked during import and before generation. Weights are stored in noBackupFilesDir, not bundled with the APK. The model is loaded for a single bounded diagnostic response and closed on a dedicated worker. No automatic tool execution, native cancellation, or separate-process crash isolation is implemented. Local server mode remains optional. See the official Android LiteRT-LM guide: https://developers.google.com/edge/litert-lm/android. Native performance and compatibility have not been validated on hardware.
+
+
+## Alpha 46 coding workspace
+
+The separate text-only Coding workspace is available from Tools > Local AI. It uses the official [Qwen2.5-Coder 1.5B Instruct GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF), Q4_K_M, through an authenticated llama.cpp server on the same device. No weights or runtime are bundled in the APK.
+
+On the prepared Samsung S21 Termux installation, run `~/models/orion/start-coder.sh` when needed. The launcher binds only to 127.0.0.1:8766, requires a private local API key from `~/models/orion/coder-api.key`, and uses two CPU threads, a 1536-token context, and one inference slot. Keep the key private; enter it directly in the coding screen. Stop the server with Ctrl-C when finished. SmolLM2 remains installed separately.
+
+The preview accepts short text requests and displays a copyable response. It does not read or change project files, execute commands, call tools, store conversation history, or transmit prompts to a cloud service. Review generated code independently before use. The screen may fail on large requests; reduce the snippet size and retry. Hardware performance varies with available memory.
