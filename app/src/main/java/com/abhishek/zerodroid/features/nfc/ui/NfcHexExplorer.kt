@@ -74,6 +74,7 @@ internal fun NfcHexExplorer() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TransitResearchPanel()
         ZdCard {
             Text("HEX EXPLORER · READ ONLY", style = ZdType.Label, color = ZdColors.Accent)
             Text("Inspect your own files or synthetic laboratory data. No tags or input files are modified. Analysis data stays in memory unless you explicitly export a report.", style = ZdType.Caption, color = ZdColors.Text2)
