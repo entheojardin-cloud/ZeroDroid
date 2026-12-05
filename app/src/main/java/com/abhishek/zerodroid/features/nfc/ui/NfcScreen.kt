@@ -114,6 +114,7 @@ fun NfcScreen(
                     if (!state.isNfcAvailable || !state.isNfcEnabled) {
                         item { ExternalReaderPanel() }
                     }
+                    item { NfcResearchDashboard(state) }
                     item { NfcResearchSessionsPanel(null) }
                     item { NfcHexExplorer() }
                 }
@@ -140,8 +141,9 @@ private fun HoldTagCard(title: String, detail: String) {
 
 private fun LazyListScope.readTab(state: NfcState, viewModel: NfcViewModel, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
+    item { NfcResearchDashboard(state) }
     item { NfcCapabilityPanel(state) }
-    item { NfcLabPanel(state.labRun, viewModel::armLabTrial, viewModel::recordLabNoObservation, viewModel::cancelLabTrial, viewModel::resetLab) }
+    item { NfcLabPanel(state.labRun, viewModel::armLabTrial, viewModel::recordLabNoObservation, viewModel::cancelLabTrial, viewModel::resetLab, state.labStorageStatus, state.labStorageBlocked, viewModel::retryLabSave) }
     item { NfcVScanQualityPanel(state.tagHistory) }
     item { NfcResearchSessionsPanel(state.lastTag) }
     item { ExternalReaderPanel() }

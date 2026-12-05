@@ -30,7 +30,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun NfcLabPanel(run: NfcLabRun, onArm: () -> Unit, onNoObservation: () -> Unit,
-    onCancel: () -> Unit, onReset: () -> Unit) {
+    onCancel: () -> Unit, onReset: () -> Unit, storageStatus: String, storageBlocked: Boolean,
+    onRetrySave: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -58,7 +59,7 @@ internal fun NfcLabPanel(run: NfcLabRun, onArm: () -> Unit, onNoObservation: () 
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ZdCard {
-            Text("NFC PHYSICAL LAB · ALPHA 30", style = ZdType.Label, color = ZdColors.Accent)
+            Text("NFC PHYSICAL LAB", style = ZdType.Label, color = ZdColors.Accent)
             Text("Repeatable discovery experiments on dedicated test tags. No new NFC commands are introduced.", style = ZdType.Caption, color = ZdColors.Text2)
             OutlinedButton(onClick = {
                 expanded = !expanded
@@ -74,7 +75,7 @@ internal fun NfcLabPanel(run: NfcLabRun, onArm: () -> Unit, onNoObservation: () 
                 Text("02 · RECORD ONE TRIAL", style = ZdType.Label, color = ZdColors.Accent)
                 ZdStat("Trial count", "${run.trials.size} / ${NfcLabExperiments.MAX_TRIALS}")
                 Text(if (run.armed) "Armed: waiting for a fresh Android discovery event." else "Idle: arm before presenting the test tag.", style = ZdType.BodySmall)
-                OutlinedButton(onClick = onArm, enabled = authorized && !run.armed && run.trials.size < NfcLabExperiments.MAX_TRIALS, modifier = Modifier.fillMaxWidth()) { Text("Arm next trial") }
+                OutlinedButton(onClick = onArm, enabled = authorized && !storageBlocked && !run.armed && run.trials.size < NfcLabExperiments.MAX_TRIALS, modifier = Modifier.fillMaxWidth()) { Text("Arm next trial") }
                 OutlinedButton(onClick = onNoObservation, enabled = run.armed, modifier = Modifier.fillMaxWidth()) { Text("Record no discovery observed") }
                 OutlinedButton(onClick = onCancel, enabled = run.armed, modifier = Modifier.fillMaxWidth()) { Text("Cancel trial") }
                 Text("Only a new hardware discovery is recorded automatically. No-discovery entries are your manual observations, not measured timeouts.", style = ZdType.Caption, color = ZdColors.Text2)
@@ -93,9 +94,13 @@ internal fun NfcLabPanel(run: NfcLabRun, onArm: () -> Unit, onNoObservation: () 
                 }, enabled = !busy && !run.armed && run.trials.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Export lab report") }
                 OutlinedButton(onClick = {
                     if (confirmReset) { onReset(); confirmReset = false } else confirmReset = true
-                }, enabled = run.trials.isNotEmpty() || run.armed, modifier = Modifier.fillMaxWidth()) { Text(if (confirmReset) "Confirm reset" else "Reset lab") }
+                }, enabled = storageBlocked || run.trials.isNotEmpty() || run.armed, modifier = Modifier.fillMaxWidth()) { Text(if (confirmReset) "Confirm reset" else "Reset lab") }
                 if (confirmReset) OutlinedButton(onClick = { confirmReset = false }) { Text("Cancel reset") }
-                Text("Trials are kept in this running NFC workspace. Export before closing the application.", style = ZdType.Caption)
+                ZdStat("Experiment storage", storageStatus)
+                if (!storageBlocked && storageStatus.startsWith("Save failed")) {
+                    OutlinedButton(onClick = onRetrySave) { Text("Retry local save") }
+                }
+                Text("Completed trial outcomes are saved locally. A pending trial is not restored after restart. Export a separate copy if needed.", style = ZdType.Caption)
                 if (message.isNotBlank()) Text(message, style = ZdType.Caption)
             }
             ZdCard {

@@ -14,6 +14,8 @@ import com.abhishek.zerodroid.core.ui.zd.ZdButton
 import com.abhishek.zerodroid.core.ui.zd.ZdCard
 import com.abhishek.zerodroid.core.ui.zd.ZdStat
 import com.abhishek.zerodroid.features.nfc.domain.ExternalReaderAssessment
+import com.abhishek.zerodroid.features.nfc.domain.NfcLabRecords
+import com.abhishek.zerodroid.features.nfc.data.NfcLocalRecordStore
 import com.abhishek.zerodroid.ui.theme.ZdColors
 import com.abhishek.zerodroid.ui.theme.ZdType
 
@@ -60,6 +62,12 @@ private fun scanReaders(context: Context): ReaderSnapshot {
 internal fun ExternalReaderPanel() {
     val context = LocalContext.current
     var snapshot by remember { mutableStateOf(scanReaders(context)) }
+    val store = remember(context) { NfcLocalRecordStore(context, "nfc-usb-inventory-v1.txt") }
+    val loaded = remember(store) { runCatching { store.read()?.let(NfcLabRecords::decodeHardware) ?: emptyList() } }
+    var records by remember(store) { mutableStateOf(loaded.getOrDefault(emptyList())) }
+    var blocked by remember(store) { mutableStateOf(loaded.isFailure) }
+    var message by remember(store) { mutableStateOf(if (loaded.isFailure) "Inventory unreadable. Reset to clear it." else "") }
+    var confirmClear by remember { mutableStateOf(false) }
     ZdCard {
         Text("EXTERNAL NFC READER CHECK", style = ZdType.Label, color = ZdColors.Accent)
         ZdStat("USB host / OTG", if (snapshot.host) "Reported by Android" else "Not reported")
@@ -82,6 +90,36 @@ internal fun ExternalReaderPanel() {
                 ZdStat("USB access permission", if (device.permission) "Granted" else "Not granted")
             }
         }
+        Text("LOCAL HARDWARE INVENTORY", style = ZdType.Label, color = ZdColors.Accent)
+        ZdStat("Observed device models", "${records.size} / ${NfcLabRecords.MAX_HARDWARE}")
+        ZdButton("Save observed USB models", onClick = {
+            val observed = snapshot.devices.mapNotNull {
+                runCatching { NfcLabRecords.Hardware(it.id, it.kind, it.interfaces, it.inventory.totalEndpoints) }.getOrNull()
+            }
+            val next = NfcLabRecords.merge(records, observed)
+            if (store.save(NfcLabRecords.encodeHardware(next))) {
+                records = next
+                message = "Inventory saved."
+            } else message = "Save failed; previous inventory retained."
+        }, enabled = !blocked && !snapshot.error && snapshot.devices.isNotEmpty())
+        records.forEach { record ->
+            ZdStat(record.id, record.kind.label)
+            Text("${record.interfaces} interfaces · ${record.endpoints} endpoints · driver unverified", style = ZdType.Caption)
+        }
+        ZdButton(if (confirmClear) "Confirm clear inventory" else "Clear saved inventory", onClick = {
+            if (!confirmClear) confirmClear = true
+            else {
+                if (store.save(NfcLabRecords.encodeHardware(emptyList()))) {
+                    records = emptyList()
+                    blocked = false
+                    message = "Inventory cleared."
+                } else message = "Clear failed."
+                confirmClear = false
+            }
+        }, enabled = records.isNotEmpty() || blocked)
+        if (confirmClear) ZdButton("Cancel clear", onClick = { confirmClear = false })
+        if (message.isNotBlank()) Text(message, style = ZdType.Caption)
+        Text("Inventory contains observed model codes only, not serial numbers or confirmed compatibility.", style = ZdType.Caption, color = ZdColors.Text2)
         Text("USB discovery is not a driver or a card-reading test. A smart-card interface may be contact-only. Descriptor counts are not proof of a usable driver or contactless support. No permissions are requested and no card commands are sent. Refresh after connecting or disconnecting a device.", style = ZdType.Caption, color = ZdColors.Text2)
     }
 }

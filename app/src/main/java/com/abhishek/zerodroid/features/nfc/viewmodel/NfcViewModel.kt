@@ -1,5 +1,9 @@
 package com.abhishek.zerodroid.features.nfc.viewmodel
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.abhishek.zerodroid.features.nfc.data.NfcLocalRecordStore
+import com.abhishek.zerodroid.features.nfc.domain.NfcLabRecords
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
@@ -38,7 +42,8 @@ class NfcViewModel @Inject constructor(
     private val repository: NfcRepository,
     private val nfcTagBus: NfcTagBus,
     private val nfcAdapter: NfcAdapter?,
-    private val demoBus: DemoDataBus
+    private val demoBus: DemoDataBus,
+    @ApplicationContext context: Context
 ) : ViewModel() {
 
     private val mifareReader = MifareClassicReader()
@@ -48,9 +53,28 @@ class NfcViewModel @Inject constructor(
         const val MAX_EMULATED_NDEF_BYTES = 253
     }
 
+    private val labStore = NfcLocalRecordStore(context, "nfc-physical-lab-v1.txt")
+    private val loadedLab = runCatching { labStore.read()?.let(NfcLabRecords::decode) ?: NfcLabRun() }
     private val _state = MutableStateFlow(
-        NfcState(isNfcAvailable = nfcAdapter != null, isNfcEnabled = nfcAdapter?.isEnabled == true)
+        NfcState(isNfcAvailable = nfcAdapter != null, isNfcEnabled = nfcAdapter?.isEnabled == true,
+            labRun = loadedLab.getOrDefault(NfcLabRun()),
+            labStorageStatus = if (loadedLab.isSuccess) "Local storage ready" else "Unreadable record; reset required",
+            labStorageBlocked = loadedLab.isFailure)
     )
+
+    private fun persistLab(state: NfcState, next: NfcLabRun, reset: Boolean = false): NfcState {
+        if (state.labStorageBlocked && !reset) return state
+        if (!reset && next.trials == state.labRun.trials) return state.copy(labRun = next)
+        val saved = labStore.save(NfcLabRecords.encode(next))
+        return if (saved) state.copy(labRun = next, labStorageStatus = "Saved locally", labStorageBlocked = false)
+        else state.copy(labRun = next, labStorageStatus = "Save failed; export before exit")
+    }
+
+    fun retryLabSave() {
+        val current = _state.value
+        if (!current.labStorageBlocked)
+            _state.value = persistLab(current, current.labRun, reset = true)
+    }
     val state: StateFlow<NfcState> = _state.asStateFlow()
 
     private var lastTag: Tag? = null
@@ -77,9 +101,9 @@ class NfcViewModel @Inject constructor(
                     lastTag = tag
                     if (backupUid?.contentEquals(tag.id) != true) { editorBackup = null; backupUid = null }
                     val current = _state.value
-                    _state.value = current.copy(lastTag = info, editorBackupAvailable = editorBackup != null, writeResult = null,
-                        labRun = if (trialWasArmed && trialGeneration == labTrialGeneration && current.tab == NfcTab.READ)
-                            NfcLabExperiments.discovery(current.labRun, info) else current.labRun)
+                    val nextLab = if (trialWasArmed && trialGeneration == labTrialGeneration && current.tab == NfcTab.READ)
+                        NfcLabExperiments.discovery(current.labRun, info) else current.labRun
+                    _state.value = persistLab(current.copy(lastTag = info, editorBackupAvailable = editorBackup != null, writeResult = null), nextLab)
                     info
                 }
                 repository.saveTag(tagInfo)
@@ -104,7 +128,7 @@ class NfcViewModel @Inject constructor(
 
     fun armLabTrial() {
         val current = _state.value
-        if (current.tab == NfcTab.READ && current.isNfcAvailable && current.isNfcEnabled) {
+        if (current.tab == NfcTab.READ && current.isNfcAvailable && current.isNfcEnabled && !current.labStorageBlocked) {
             val next = NfcLabExperiments.arm(current.labRun)
             if (next != current.labRun) {
                 labTrialGeneration++
@@ -116,7 +140,7 @@ class NfcViewModel @Inject constructor(
     fun recordLabNoObservation() {
         labTrialGeneration++
         val current = _state.value
-        _state.value = current.copy(labRun = NfcLabExperiments.noObservation(current.labRun))
+        _state.value = persistLab(current, NfcLabExperiments.noObservation(current.labRun))
     }
 
     fun cancelLabTrial() {
@@ -127,7 +151,7 @@ class NfcViewModel @Inject constructor(
 
     fun resetLab() {
         labTrialGeneration++
-        _state.value = _state.value.copy(labRun = NfcLabRun())
+        _state.value = persistLab(_state.value, NfcLabRun(), reset = true)
     }
 
     /** Reads every sector of a MIFARE Classic tag with default plus custom keys. */

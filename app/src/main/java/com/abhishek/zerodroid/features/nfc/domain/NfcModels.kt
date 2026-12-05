@@ -40,7 +40,9 @@ data class NfcState(
     val emulatedIsUrl: Boolean = false,
     val editorBusy: Boolean = false,
     val editorBackupAvailable: Boolean = false,
-    val labRun: NfcLabRun = NfcLabRun()
+    val labRun: NfcLabRun = NfcLabRun(),
+    val labStorageStatus: String = "Not loaded",
+    val labStorageBlocked: Boolean = false
 ) {
     val writeMode: Boolean get() = tab == NfcTab.WRITE
 }
