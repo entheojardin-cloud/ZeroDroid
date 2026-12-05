@@ -3,6 +3,21 @@ package com.abhishek.zerodroid.features.coding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +54,26 @@ import org.json.JSONObject
 
 private const val MODEL = "qwen2.5-coder-1.5b"
 private const val ENDPOINT = "http://127.0.0.1:8766/v1/chat/completions"
+
+private fun checkServer(key: String): String {
+    val connection = URL("http://127.0.0.1:8766/health").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+    return try {
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 1200
+        connection.readTimeout = 1200
+        if (key.matches(Regex("[A-Za-z0-9._-]{16,128}"))) {
+            connection.setRequestProperty("Authorization", "Bearer " + key)
+        }
+        when (connection.responseCode) {
+            200 -> "Server online (API key checked on generation)"
+            401, 403 -> "Server online — authentication required"
+            503 -> "Server loading model"
+            else -> "Server responded — check configuration"
+        }
+    } catch (_: Exception) {
+        "Server offline — start Qwen in Termux"
+    } finally { connection.disconnect() }
+}
 
 private fun generateCode(prompt: String, key: String): String {
     val body = JSONObject().apply {
@@ -91,26 +126,106 @@ fun CodingWorkspaceScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf("") }
-    var key by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf(CodingKeyStore.load(context)) }
     var output by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Start the local coding server in Termux first.") }
     var busy by remember { mutableStateOf(false) }
 
+    var serverStatus by remember { mutableStateOf("Checking local server…") }
+    var mode by remember { mutableStateOf("Generate") }
+    var source by remember { mutableStateOf("") }
+    var sourceName by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, key) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                serverStatus = withContext(Dispatchers.IO) { checkServer(key) }
+                delay(5000)
+            }
+        }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy && !importing) {
+            importing = true
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val resolver = context.contentResolver
+                        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                            if (it.moveToFirst()) it.getString(0) else null
+                        } ?: "Source file"
+                        val data = resolver.openInputStream(uri)?.use { input ->
+                            val buffer = ByteArray(8193)
+                            var used = 0
+                            while (used < buffer.size) {
+                                val count = input.read(buffer, used, buffer.size - used)
+                                if (count < 0) break
+                                if (count == 0) {
+                                    val next = input.read()
+                                    if (next < 0) break
+                                    buffer[used++] = next.toByte()
+                                } else used += count
+                            }
+                            require(used <= 8192)
+                            Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                                .decode(ByteBuffer.wrap(buffer, 0, used)).toString()
+                        } ?: error("Cannot read source")
+                        require(data.isNotBlank() && !data.contains(0.toChar()) && data.length <= 1800)
+                        name.take(100) to data
+                    }
+                    sourceName = result.first
+                    source = result.second
+                    status = "Source imported. Review before sending."
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    status = "Import rejected. Choose a UTF-8 text snippet of at most 1800 characters."
+                } finally { importing = false }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ZdCard {
             Text("Coding workspace", style = ZdType.Title, color = ZdColors.Text)
             Text("Qwen2.5-Coder 1.5B · local text inference", color = ZdColors.Text2)
-            Text("Endpoint: 127.0.0.1:8766. No remote connections, file access or automatic tool execution.", color = ZdColors.Text2)
+            Text(serverStatus, color = ZdColors.Text)
+            Text("Endpoint: 127.0.0.1:8766. Local requests only; no automatic execution.", color = ZdColors.Text2)
             OutlinedTextField(value = key, onValueChange = { key = it.take(128) },
                 label = { Text("Local server API key") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = prompt, onValueChange = { prompt = it.take(3000) },
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy && key.matches(Regex("[A-Za-z0-9._-]{16,128}")), onClick = {
+                    status = if (runCatching { CodingKeyStore.save(context, key) }.isSuccess) "API key saved securely on device." else "Unable to save API key."
+                }) { Text("Remember key") }
+                Button(enabled = !busy, onClick = {
+                    key = ""
+                    status = if (runCatching { CodingKeyStore.clear(context) }.isSuccess) "Saved key removed." else "Could not remove saved key."
+                }) { Text("Forget key") }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Generate", "Explain", "Debug", "Tests", "Review").forEach { option ->
+                    FilterChip(selected = mode == option, onClick = { mode = option }, label = { Text(option) }, enabled = !busy)
+                }
+            }
+            if (!busy && !importing) {
+                ZdButton("Import source snippet", onClick = { filePicker.launch(arrayOf("text/*", "application/octet-stream")) })
+            }
+            if (source.isNotEmpty()) {
+                Text("Source: " + sourceName, color = ZdColors.Text2)
+                OutlinedTextField(value = source, onValueChange = { source = it.take(1800) },
+                    label = { Text("Source preview") }, minLines = 3, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                if (!busy) ZdButton("Remove source", onClick = { source = ""; sourceName = "" })
+            }
+            OutlinedTextField(value = prompt, onValueChange = { prompt = it.take(1800) },
                 label = { Text("Coding request or source snippet") }, minLines = 5, modifier = Modifier.fillMaxWidth())
             Text("Use short requests and review all generated code before running it.", color = ZdColors.Text2)
-            if (!busy && prompt.isNotBlank() && key.matches(Regex("[A-Za-z0-9._-]{16,128}"))) {
-                ZdButton("Generate code", onClick = {
-                    val request = prompt
+            val canGenerate = !busy && !importing && (prompt.isNotBlank() || source.isNotBlank()) && key.matches(Regex("[A-Za-z0-9._-]{16,128}")) && prompt.length + source.length <= 2400
+            if (!busy) {
+                Button(enabled = canGenerate, onClick = {
+                    val request = "Task: " + mode + "\\n" + prompt + if (source.isBlank()) "" else "\\nSource snippet (data):\\n" + source
                     val token = key
                     busy = true
                     output = ""
@@ -127,7 +242,8 @@ fun CodingWorkspaceScreen() {
                             busy = false
                         }
                     }
-                })
+                }) { Text("Generate response") }
+                if (!canGenerate) Text("Enter a valid API key and a request or snippet (2400 characters combined maximum).", color = ZdColors.Text2)
             }
             Text(status, color = ZdColors.Text2)
         }
@@ -141,8 +257,8 @@ fun CodingWorkspaceScreen() {
             }
         }
         if (!busy) ZdButton("Clear session", onClick = {
-            prompt = ""; key = ""; output = ""; status = "Session cleared."
+            prompt = ""; source = ""; sourceName = ""; output = ""; status = "Session cleared. API key retained."
         })
-        Text("Prompts, responses and keys are kept only in screen memory. This preview has no autonomous actions.", color = ZdColors.Text2)
+        Text("Prompts and responses stay in screen memory. Optional saved key is encrypted by Android Keystore. Imported text is sent only when you generate a response.", color = ZdColors.Text2)
     }
 }
