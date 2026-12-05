@@ -37,8 +37,8 @@ android {
         applicationId = "com.zerodroid.v2"
         minSdk = 26
         targetSdk = 36
-        versionCode = 54
-        versionName = "2.0.0-alpha48"
+        versionCode = 55
+        versionName = "2.0.0-alpha49"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
