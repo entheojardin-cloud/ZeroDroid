@@ -101,6 +101,13 @@ internal fun NfcHexExplorer() {
                 Text(it, fontFamily = FontFamily.Monospace, style = ZdType.Caption, color = ZdColors.Text)
             }
         }
+        NfcLearningPanel(enabled = !busy, onLoadSample = { bytes ->
+            data = bytes
+            source = "Synthetic NDEF text sample"
+            page = 0
+            selected = 0
+            error = null
+        })
         if (data.isNotEmpty()) {
             ZdCard {
                 Text("Page ${page + 1} / ${HexExplorer.pages(data)}", style = ZdType.Label, color = ZdColors.Text)
