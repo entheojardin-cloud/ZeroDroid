@@ -23,6 +23,7 @@ sealed class ZeroDroidScreen(
     data object Sensors : ZeroDroidScreen("sensors", "Sensor Dashboard")
     data object Wifi : ZeroDroidScreen("wifi", "WiFi Analyzer")
     data object Ble : ZeroDroidScreen("ble", "BLE Scanner")
+    data object LocalAi : ZeroDroidScreen("local_ai", "Local AI")
     data object Nfc : ZeroDroidScreen("nfc", "NFC Tools")
     data object Ir : ZeroDroidScreen("ir", "IR Remote")
     data object Uwb : ZeroDroidScreen("uwb", "UWB Radar")
@@ -54,7 +55,7 @@ sealed class ZeroDroidScreen(
         val all: List<ZeroDroidScreen> by lazy {
             listOf(
                 Dashboard, Tools, AlertCenter, Sessions, Sweep, Search, Settings,
-                Sensors, Wifi, Ble, Nfc, Ir, Uwb,
+                Sensors, Wifi, Ble, Nfc, LocalAi, Ir, Uwb,
                 Usb, Sdr, Camera, Ultrasonic, Wardriving, WifiAware,
                 CellTower, UsbCamera, Gps, BluetoothClassic, WifiDirect, HiddenCamera,
                 GpsSpoofDetector, BluetoothTracker, RogueAp, NetworkScanner, RfBugSweeper, ProximityRadar,

@@ -29,6 +29,13 @@ private val failMark = HelpLegend(LegendMark.TAG_BAD, "FAIL", "Matches the patte
 
 object HelpContent {
     val features: Map<String, FeatureHelp> = mapOf(
+        "local_ai" to FeatureHelp(
+            title = "Local AI Assistant",
+            description = "Explain saved NFC lab diagnostics using a model server on this phone.",
+            steps = listOf("Start a trusted compatible local model server.", "Enter the port and model ID, choose a task, and review the lab summary.", "Tap Ask local AI to request an explanation."),
+            howItWorks = "The app sends only aggregate trial metrics and a selected question to a fixed loopback endpoint. The model response is displayed as text.",
+            facts = listOf(HelpFact("No runtime included", "A local model server and weights must already be available."), HelpFact("No autonomous hardware access", "Responses cannot execute commands or operate tools."))
+        ),
 
         // ── Detect threats ───────────────────────────────────────────────────
 

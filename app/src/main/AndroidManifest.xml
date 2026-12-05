@@ -70,6 +70,7 @@
     <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
 
     <application
+        android:networkSecurityConfig="@xml/local_ai_network_security"
         android:name=".ZeroDroidApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"

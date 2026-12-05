@@ -94,6 +94,7 @@ object ToolCatalog {
             ToolInfo(ZeroDroidScreen.UsbCamera, "USB Camera", "UVC camera modes and preview", "/tools/usb-camera", ToolGroup.SCAN, HardwareRequirement.OTG, ZdIcons.Camera),
 
             // Analyze signals
+            ToolInfo(ZeroDroidScreen.LocalAi, "Local AI Assistant", "Explain saved lab diagnostics with a local model", "/tools/local-ai", ToolGroup.ANALYZE, HardwareRequirement.NONE, ZdIcons.Help),
             ToolInfo(ZeroDroidScreen.Ultrasonic, "Ultrasonic", "18–24 kHz spectrum for beacons", "/tools/ultrasonic", ToolGroup.ANALYZE, HardwareRequirement.MIC, ZdIcons.Waveform),
             ToolInfo(ZeroDroidScreen.EmfMapper, "EMF Mapper", "Magnetic field map and hotspots", "/tools/emf", ToolGroup.ANALYZE, HardwareRequirement.MAG, ZdIcons.Magnet),
             ToolInfo(ZeroDroidScreen.Sensors, "Sensor Dashboard", "Motion, compass, level, metal detector", "/tools/sensors", ToolGroup.ANALYZE, HardwareRequirement.IMU, ZdIcons.Sensors),

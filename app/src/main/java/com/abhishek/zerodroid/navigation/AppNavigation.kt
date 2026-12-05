@@ -68,6 +68,7 @@ import com.abhishek.zerodroid.features.hidden_camera.ui.HiddenCameraScreen
 import com.abhishek.zerodroid.features.ir.ui.IrScreen
 import com.abhishek.zerodroid.features.network_scanner.ui.NetworkScannerScreen
 import com.abhishek.zerodroid.features.nfc.ui.NfcScreen
+import com.abhishek.zerodroid.features.ai.ui.LocalAssistantScreen
 import com.abhishek.zerodroid.features.privacy_score.ui.PrivacyScoreScreen
 import com.abhishek.zerodroid.features.proximity_radar.ui.ProximityRadarScreen
 import com.abhishek.zerodroid.features.locate.ui.LocateScreen
@@ -342,6 +343,7 @@ fun AppNavigation(shell: AppShellViewModel = hiltViewModel()) {
                     })
                 }
                 tool(ZeroDroidScreen.Nfc, navController) { NfcScreen() }
+                tool(ZeroDroidScreen.LocalAi, navController) { LocalAssistantScreen() }
                 tool(ZeroDroidScreen.Ir, navController) { IrScreen() }
                 tool(ZeroDroidScreen.Uwb, navController) { UwbScreen() }
                 tool(ZeroDroidScreen.Usb, navController) { UsbScreen() }
