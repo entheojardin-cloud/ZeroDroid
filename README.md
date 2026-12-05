@@ -2,6 +2,10 @@
 
 Independent Android hardware diagnostics project maintained by entheojardin-cloud. Based on [ZeroDroid by Abhishek Chandra](https://github.com/theabhishekchandra/ZeroDroid), under the original [MIT license](LICENSE). Not an official upstream release. Version 2.0.0-alpha01 is a development preview, with separate application ID `com.zerodroid.v2`. The original project documentation below describes upstream capabilities and links, not verified fork releases. Use only on equipment and networks you own or have permission to test.
 
+### External security research references
+
+- [THC-Hydra (original upstream project)](https://github.com/vanhauser-thc/thc-hydra) — independent network authentication testing software, not bundled or modified by ZeroDroid. See the [authentication research notes](docs/AUTHENTICATION_LAB.md) for licensing and project status. The proposed offline lab is a separate tool, not a Hydra replacement.
+
 ---
 
 <p align="center">
