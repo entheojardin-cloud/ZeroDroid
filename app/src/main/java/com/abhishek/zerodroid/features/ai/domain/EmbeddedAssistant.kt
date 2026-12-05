@@ -33,7 +33,7 @@ internal object EmbeddedAssistant {
             engine.createConversation(config).use { conversation ->
                 val reply = conversation.sendMessage(task.question + "\nAggregate observations:\n" + aggregate)
                 check(reply.toolCalls.isEmpty()) { "Tool execution is not supported" }
-                reply.text.take(16000).ifBlank { "No text response generated." }
+                reply.toString().take(16000).ifBlank { "No text response generated." }
             }
         } finally {
             engine.close()
