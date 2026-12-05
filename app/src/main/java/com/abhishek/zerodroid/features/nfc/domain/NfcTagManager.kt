@@ -89,7 +89,14 @@ class NfcTagManager {
                     inspection = inspection.copy(systemInfoStatus = "Unsupported UID layout")
                 }
             } catch (e: Exception) {
-                inspection = inspection.copy(systemInfoStatus = "Unavailable — hold tag steady and scan again")
+                if (inspection.systemInfo == null) {
+                    inspection = inspection.copy(systemInfoStatus = when (e) {
+                        is android.nfc.TagLostException -> NfcVScanQuality.LOST
+                        is java.io.IOException -> NfcVScanQuality.IO
+                        is SecurityException -> NfcVScanQuality.DENIED
+                        else -> NfcVScanQuality.OTHER
+                    })
+                }
             } finally {
                 runCatching { v.close() }
             }

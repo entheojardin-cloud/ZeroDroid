@@ -141,6 +141,7 @@ private fun HoldTagCard(title: String, detail: String) {
 private fun LazyListScope.readTab(state: NfcState, onClear: () -> Unit) {
     item { HoldTagCard("Hold a tag to the back of the phone", "Reading starts automatically. Keep still for a second.") }
     item { NfcCapabilityPanel(state) }
+    item { NfcVScanQualityPanel(state.tagHistory) }
     item { NfcResearchSessionsPanel(state.lastTag) }
     item { ExternalReaderPanel() }
     item {
