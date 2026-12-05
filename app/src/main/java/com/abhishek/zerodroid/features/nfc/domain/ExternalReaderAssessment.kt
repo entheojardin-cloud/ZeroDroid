@@ -17,5 +17,15 @@ internal object ExternalReaderAssessment {
         }
     }
 
+    /** Standard USB descriptor metadata; does not imply a usable reader driver. */
+    data class InterfaceShape(val interfaceClass: Int, val endpointCount: Int)
+    data class Inventory(val smartCardInterfaces: Int, val vendorInterfaces: Int, val totalEndpoints: Int)
+
+    fun inventory(interfaces: List<InterfaceShape>): Inventory = Inventory(
+        smartCardInterfaces = interfaces.count { it.interfaceClass == 0x0B },
+        vendorInterfaces = interfaces.count { it.interfaceClass == 0xFF },
+        totalEndpoints = interfaces.sumOf { it.endpointCount.coerceAtLeast(0) }
+    )
+
     fun hexId(value: Int): String = value.toString(16).uppercase(java.util.Locale.ROOT).padStart(4, '0')
 }

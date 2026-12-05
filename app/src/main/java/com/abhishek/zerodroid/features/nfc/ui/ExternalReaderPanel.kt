@@ -19,7 +19,8 @@ import com.abhishek.zerodroid.ui.theme.ZdType
 
 private data class ReaderDescriptor(
     val id: String, val kind: ExternalReaderAssessment.Kind,
-    val interfaces: Int, val permission: Boolean
+    val interfaces: Int, val permission: Boolean,
+    val inventory: ExternalReaderAssessment.Inventory
 )
 
 private data class ReaderSnapshot(
@@ -33,13 +34,18 @@ private fun scanReaders(context: Context): ReaderSnapshot {
         ?: return ReaderSnapshot(host, emptyList(), true)
     return try {
         val devices = manager.deviceList.values.sortedBy { it.deviceId }.map { device ->
-            val classes = (0 until device.interfaceCount).map { device.getInterface(it).interfaceClass }
+            val shapes = (0 until device.interfaceCount).map { index ->
+                val iface = device.getInterface(index)
+                ExternalReaderAssessment.InterfaceShape(iface.interfaceClass, iface.endpointCount)
+            }
+            val classes = shapes.map { it.interfaceClass }
             ReaderDescriptor(
                 id = ExternalReaderAssessment.hexId(device.vendorId) + ":" +
                     ExternalReaderAssessment.hexId(device.productId),
                 kind = ExternalReaderAssessment.classify(device.deviceClass, classes),
                 interfaces = device.interfaceCount,
-                permission = manager.hasPermission(device)
+                permission = manager.hasPermission(device),
+                inventory = ExternalReaderAssessment.inventory(shapes)
             )
         }
         ReaderSnapshot(host, devices)
@@ -69,9 +75,13 @@ internal fun ExternalReaderPanel() {
                 ZdStat("USB VID:PID", device.id)
                 ZdStat("Descriptor classification", device.kind.label)
                 ZdStat("Interfaces", device.interfaces.toString())
+                ZdStat("Smart-card class interfaces", device.inventory.smartCardInterfaces.toString())
+                ZdStat("Vendor-specific interfaces", device.inventory.vendorInterfaces.toString())
+                ZdStat("Advertised endpoints", device.inventory.totalEndpoints.toString())
+                ZdStat("Driver status", "Not validated")
                 ZdStat("USB access permission", if (device.permission) "Granted" else "Not granted")
             }
         }
-        Text("USB discovery is not a driver or a card-reading test. A smart-card interface may be contact-only. No permissions are requested and no card commands are sent. Refresh after connecting or disconnecting a device.", style = ZdType.Caption, color = ZdColors.Text2)
+        Text("USB discovery is not a driver or a card-reading test. A smart-card interface may be contact-only. Descriptor counts are not proof of a usable driver or contactless support. No permissions are requested and no card commands are sent. Refresh after connecting or disconnecting a device.", style = ZdType.Caption, color = ZdColors.Text2)
     }
 }
