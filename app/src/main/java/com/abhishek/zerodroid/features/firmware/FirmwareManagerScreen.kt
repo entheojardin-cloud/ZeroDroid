@@ -1,0 +1,135 @@
+package com.abhishek.zerodroid.features.firmware
+
+import android.content.Intent
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.abhishek.zerodroid.core.ui.zd.ZdButton
+import com.abhishek.zerodroid.core.ui.zd.ZdCard
+import com.abhishek.zerodroid.ui.theme.ZdColors
+import com.abhishek.zerodroid.ui.theme.ZdType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun FirmwareManagerScreen() {
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val scope = rememberCoroutineScope()
+    var inventory by remember { mutableStateOf(emptyList<FirmwareInspection>()) }
+    var selected by remember { mutableStateOf<FirmwareInspection?>(null) }
+    var expected by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("No file inspected.") }
+    var busy by remember { mutableStateOf(false) }
+    fun record(result: FirmwareInspection) {
+        inventory = (listOf(result) + inventory.filterNot { it.sha256 == result.sha256 && it.name == result.name }).take(30)
+        selected = result
+        expected = ""
+        status = "Inspection finished. Compatibility remains unverified."
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) {
+            busy = true
+            status = "Reading local file…"
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: "Selected binary"
+                        resolver.openInputStream(uri)?.use { inspectFirmware(name, it) }
+                            ?: error("Cannot open file")
+                    }
+                    record(result)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    status = "Cannot inspect file. Check readability and the 64 MiB size limit."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ZdCard {
+            Text("Firmware Manager", style = ZdType.Title, color = ZdColors.Text)
+            Text("Offline file inspection. Files are read, never executed, installed or written to a board.", color = ZdColors.Text2)
+            Text("Maximum file size: 64 MiB. No broad storage permission required.", color = ZdColors.Text2)
+            if (!busy) {
+                ZdButton("Select local firmware file", onClick = { picker.launch(arrayOf("*/*")) })
+                ZdButton("Inspect synthetic sample", onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            record(withContext(Dispatchers.IO) {
+                                byteArrayOf(0xE9.toByte(), 0, 0, 0).inputStream().use {
+                                    inspectFirmware("DEMO — synthetic bytes (not firmware)", it)
+                                }
+                            })
+                        } finally {
+                            busy = false
+                        }
+                    }
+                })
+            }
+            Text(status, color = ZdColors.Text2)
+        }
+        selected?.let { item ->
+            ZdCard {
+                Text(item.name, style = ZdType.Heading, color = ZdColors.Text)
+                Text("Size: ${item.bytes} bytes", color = ZdColors.Text2)
+                Text(item.formatHint, color = ZdColors.Text2)
+                Text("SHA-256: ${item.sha256}", color = ZdColors.Text)
+                OutlinedTextField(value = expected, onValueChange = { expected = it.take(128) },
+                    label = { Text("Trusted SHA-256 (optional)") }, singleLine = true)
+                Text(item.compareHash(expected), color = ZdColors.Text2)
+                Text("A matching hash is not a signature or a compatibility guarantee.", color = ZdColors.Text2)
+                ZdButton("Share metadata report", onClick = {
+                    val report = "ZeroDroid offline firmware inspection\nName: ${item.name}\nBytes: ${item.bytes}\nSHA-256: ${item.sha256}\n${item.formatHint}\n${item.compareHash(expected)}\nCompatibility not verified."
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, report)
+                    }, "Share firmware metadata"))
+                })
+            }
+        }
+        ZdCard {
+            Text("Session inventory (${inventory.size})", style = ZdType.Heading, color = ZdColors.Text)
+            Text("Metadata only; cleared when this screen is recreated.", color = ZdColors.Text2)
+            inventory.forEach { item ->
+                ZdButton(item.name, onClick = { selected = item; expected = "" })
+            }
+            if (inventory.isNotEmpty() && !busy) {
+                ZdButton("Clear inventory", onClick = { inventory = emptyList(); selected = null; expected = ""; status = "Inventory cleared." })
+            }
+        }
+        ZdCard {
+            Text("Board readiness", style = ZdType.Heading, color = ZdColors.Text)
+            Text("T-Embed CC1101 Plus: unverified. Confirm exact board revision and use manufacturer-approved firmware.", color = ZdColors.Text2)
+            Text("Backup and recovery: not available in this preview. No physical connection or flash operation is attempted.", color = ZdColors.Text2)
+        }
+    }
+}
