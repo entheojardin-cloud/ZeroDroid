@@ -346,7 +346,20 @@ fun AppNavigation(shell: AppShellViewModel = hiltViewModel()) {
                 tool(ZeroDroidScreen.LocalAi, navController) { AiWorkspaceScreen() }
                 tool(ZeroDroidScreen.Ir, navController) { IrScreen() }
                 tool(ZeroDroidScreen.Uwb, navController) { UwbScreen() }
-                tool(ZeroDroidScreen.Usb, navController) { UsbScreen() }
+                tool(ZeroDroidScreen.Usb, navController) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            com.abhishek.zerodroid.core.ui.zd.ZdButton(
+                                "Zhilly companion",
+                                onClick = { navController.navigate("zhilly_companion") }
+                            )
+                        }
+                        Box(Modifier.weight(1f)) { UsbScreen() }
+                    }
+                }
+                pushed("zhilly_companion", "/tools/usb/zhilly", "Zhilly companion", navController, emptyList()) {
+                    com.abhishek.zerodroid.features.zhilly.ui.ZhillyCompanionScreen()
+                }
                 tool(ZeroDroidScreen.Sdr, navController) { SdrScreen() }
                 tool(ZeroDroidScreen.Camera, navController) { QrScannerScreen() }
                 tool(ZeroDroidScreen.Ultrasonic, navController) { UltrasonicScreen() }
