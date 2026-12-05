@@ -4,12 +4,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +49,19 @@ fun LocalChatScreen() {
     var settings by remember { mutableStateOf(key.isBlank()) }
     var serverStatus by remember { mutableStateOf("Checking local server…") }
     var feedback by remember { mutableStateOf("") }
+    val snapshots by DiagnosticBridge.snapshots.collectAsState()
+    var selected by remember { mutableStateOf(emptySet<DiagnosticSource>()) }
+    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    val fresh = DiagnosticBridge.fresh(snapshots, now)
+    val preview = DiagnosticBridge.preview(fresh.filter { it.source in selected }, now)
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = android.os.SystemClock.elapsedRealtime()
+                delay(5000)
+            }
+        }
+    }
     val keyValid = key.matches(Regex("[A-Za-z0-9._-]{16,128}"))
 
     LaunchedEffect(lifecycle, key) {
@@ -69,7 +85,7 @@ fun LocalChatScreen() {
             }
             TextButton(onClick = { settings = !settings }) { Text(if (settings) "Hide setup" else "Setup") }
             TextButton(enabled = !busy, onClick = {
-                turns = emptyList(); draft = ""; pending = ""; feedback = ""
+                turns = emptyList(); draft = ""; pending = ""; feedback = ""; selected = emptySet()
             }) { Text("New chat") }
         }
         if (settings) {
@@ -90,6 +106,20 @@ fun LocalChatScreen() {
                     }) { Text("Forget key") }
                 }
             }
+        }
+
+        if (settings && fresh.isNotEmpty()) {
+            Text("Attach shared diagnostics (optional)", style = ZdType.Caption, color = ZdColors.Text2)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                fresh.take(4).forEach { snapshot ->
+                    FilterChip(selected = snapshot.source in selected, enabled = !busy,
+                        onClick = { selected = if (snapshot.source in selected) selected - snapshot.source else selected + snapshot.source },
+                        label = { Text(snapshot.source.label) })
+                }
+            }
+        }
+        if (preview.isNotBlank()) {
+            Text("Selected diagnostic context: " + preview, style = ZdType.Caption, color = ZdColors.Text2, maxLines = 5)
         }
 
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -117,8 +147,10 @@ fun LocalChatScreen() {
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(1800) },
                 enabled = !busy, modifier = Modifier.weight(1f), maxLines = 4,
                 placeholder = { Text("Message Qwen…") })
-            Button(enabled = !busy && keyValid && draft.isNotBlank(), onClick = {
-                val request = draft.trim()
+            Button(enabled = !busy && keyValid && draft.isNotBlank() && draft.length + preview.length <= 2400, onClick = {
+                val originalDraft = draft.trim()
+                val livePreview = DiagnosticBridge.preview(DiagnosticBridge.snapshots.value.filter { it.source in selected }, android.os.SystemClock.elapsedRealtime())
+                val request = originalDraft + (if (livePreview.isBlank()) "" else "\n\nSelected diagnostics:\n" + livePreview)
                 val token = key
                 val messages = CodingConversation.messages(turns, request, true)
                 pending = request
@@ -129,10 +161,11 @@ fun LocalChatScreen() {
                     try {
                         val answer = withContext(Dispatchers.IO) { generateCode(messages, token, 384, generalChat = true) }
                         turns = CodingConversation.append(turns, CodingTurn(request, answer))
+                        selected = emptySet()
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
-                        draft = request
+                        draft = originalDraft
                         feedback = "Message failed. Check the server, API key or available memory; your message was restored."
                     } finally {
                         pending = ""
