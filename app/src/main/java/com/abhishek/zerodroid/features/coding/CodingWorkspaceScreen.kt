@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,7 +148,20 @@ fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) 
     var moduleSnapshot by remember(initialModule) { mutableStateOf(CodingModules.find(initialModule)?.let { CodingModules.snapshot(context, it) }.orEmpty()) }
     var showModules by remember { mutableStateOf(false) }
     var moduleQuery by remember { mutableStateOf("") }
+    val sharedSnapshots by DiagnosticBridge.snapshots.collectAsState()
+    var selectedSources by remember { mutableStateOf(emptySet<DiagnosticSource>()) }
+    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    val freshSnapshots = DiagnosticBridge.fresh(sharedSnapshots, now)
+    val diagnosticPreview = DiagnosticBridge.preview(freshSnapshots.filter { it.source in selectedSources }, now)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = android.os.SystemClock.elapsedRealtime()
+                delay(1000)
+            }
+        }
+    }
     LaunchedEffect(lifecycle, key) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -277,6 +291,28 @@ fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) 
                 SelectionContainer { Text(moduleSnapshot, color = ZdColors.Text2) }
                 Text("This preview is included with your next request. No module is run by the AI.", color = ZdColors.Text2)
             }
+            Text("Shared diagnostics", style = ZdType.Heading, color = ZdColors.Text)
+            Text("Choose snapshots explicitly shared from module screens. Numeric summaries only; results may include demo data.", color = ZdColors.Text2)
+            if (freshSnapshots.isEmpty()) {
+                Text("No recent snapshots. Open a supported module and tap Share summary with AI.", color = ZdColors.Text2)
+            }
+            freshSnapshots.forEach { snapshot ->
+                FilterChip(selected = snapshot.source in selectedSources,
+                    onClick = {
+                        selectedSources = if (snapshot.source in selectedSources) selectedSources - snapshot.source else selectedSources + snapshot.source
+                    }, label = { Text(snapshot.source.label) }, enabled = !busy)
+            }
+            if (diagnosticPreview.isNotBlank()) {
+                SelectionContainer { Text(diagnosticPreview, color = ZdColors.Text2) }
+                if (!busy) ZdButton("Compare selected diagnostics", onClick = {
+                    prompt = "Compare the selected diagnostic summaries. Explain limitations, possible benign explanations and troubleshooting steps. Do not infer identities or missing measurements."
+                    mode = "Explain"
+                })
+            }
+            if (!busy && sharedSnapshots.isNotEmpty()) ZdButton("Clear shared snapshots", onClick = {
+                DiagnosticBridge.clear()
+                selectedSources = emptySet()
+            })
             Text("Response length", color = ZdColors.Text2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(128 to "Short", 256 to "Medium", 384 to "Long").forEach { (limit, label) ->
@@ -296,11 +332,12 @@ fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) 
             OutlinedTextField(value = prompt, onValueChange = { prompt = it.take(1800) },
                 label = { Text("Coding request or source snippet") }, minLines = 5, modifier = Modifier.fillMaxWidth(), enabled = !busy)
             Text("Use short requests and review all generated code before running it.", color = ZdColors.Text2)
-            val canGenerate = !busy && !importing && (prompt.isNotBlank() || source.isNotBlank()) && key.matches(Regex("[A-Za-z0-9._-]{16,128}")) && prompt.length + source.length + moduleSnapshot.length <= 2400
+            val canGenerate = !busy && !importing && (prompt.isNotBlank() || source.isNotBlank()) && key.matches(Regex("[A-Za-z0-9._-]{16,128}")) && prompt.length + source.length + moduleSnapshot.length + diagnosticPreview.length <= 2400
             if (!busy) {
                 Button(enabled = canGenerate, onClick = {
                     val request = "Task: " + mode + "\n" + prompt +
                         (if (moduleSnapshot.isBlank()) "" else "\nModule context (local metadata):\n" + moduleSnapshot) +
+                        (if (diagnosticPreview.isBlank()) "" else "\nUser-selected aggregate diagnostics:\n" + diagnosticPreview) +
                         (if (source.isBlank()) "" else "\nSource snippet (data):\n" + source)
                     val token = key
                     busy = true
@@ -324,7 +361,7 @@ fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) 
                         }
                     }
                 }) { Text("Generate response") }
-                if (!canGenerate) Text("Enter a valid API key and a request or snippet (2400 characters combined maximum, including module context).", color = ZdColors.Text2)
+                if (!canGenerate) Text("Enter a valid API key and a request or snippet (2400 characters combined maximum, including module context and diagnostics).", color = ZdColors.Text2)
             }
             Text(status, color = ZdColors.Text2)
         }
@@ -357,7 +394,7 @@ fun CodingWorkspaceScreen(initialModule: String? = null, onOpenModule: (String) 
             }
         }
         if (!busy && !importing && !exporting) ZdButton("Clear session", onClick = {
-            prompt = ""; source = ""; sourceName = ""; turns = emptyList(); status = "Session cleared. API key retained."
+            prompt = ""; source = ""; sourceName = ""; turns = emptyList(); selectedSources = emptySet(); status = "Session cleared. API key retained."
         })
         Text("Up to eight recent exchanges stay in screen memory; only recent pairs that fit the context budget are sent when enabled. Export is optional. The saved key is not included.", color = ZdColors.Text2)
     }
