@@ -3,6 +3,9 @@ package com.abhishek.zerodroid.features.coding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +52,46 @@ fun LocalChatScreen() {
     var settings by remember { mutableStateOf(key.isBlank()) }
     var serverStatus by remember { mutableStateOf("Checking local server…") }
     var feedback by remember { mutableStateOf("") }
+    var importingKey by remember { mutableStateOf(false) }
+    var savedKey by remember { mutableStateOf(key.isNotBlank()) }
+    val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy && !importingKey) {
+            importingKey = true
+            scope.launch {
+                try {
+                    val candidate = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val bytes = ByteArray(257)
+                            var size = 0
+                            while (size < bytes.size) {
+                                val n = input.read(bytes, size, bytes.size - size)
+                                if (n < 0) break
+                                if (n == 0) {
+                                    val next = input.read()
+                                    if (next < 0) break
+                                    bytes[size++] = next.toByte()
+                                } else size += n
+                            }
+                            require(size <= 256)
+                            String(bytes, 0, size, Charsets.UTF_8).trim()
+                        } ?: error("Cannot read file")
+                    }
+                    if (candidate.matches(Regex("[A-Za-z0-9._-]{16,128}"))) {
+                        key = candidate
+                        savedKey = withContext(Dispatchers.IO) { CodingKeyStore.load(context) == candidate }
+                        feedback = "Key imported. Send a message to verify and save."
+                        settings = false
+                    } else feedback = "Invalid key file. Select a plain text file containing only the local API key."
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    feedback = "Could not import key. The existing key was kept."
+                } finally {
+                    importingKey = false
+                }
+            }
+        }
+    }
     val snapshots by DiagnosticBridge.snapshots.collectAsState()
     var selected by remember { mutableStateOf(emptySet<DiagnosticSource>()) }
     var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
@@ -82,26 +125,62 @@ fun LocalChatScreen() {
             Column(Modifier.weight(1f)) {
                 Text("Local chat", style = ZdType.Heading, color = ZdColors.Text)
                 Text(serverStatus, style = ZdType.Caption, color = ZdColors.Text2)
+                Text(if (savedKey) "Saved key available" else "Local key setup", style = ZdType.Caption, color = ZdColors.Text2)
             }
-            TextButton(onClick = { settings = !settings }) { Text(if (settings) "Hide setup" else "Setup") }
+            TextButton(enabled = !busy && !importingKey, onClick = { settings = !settings }) { Text(if (settings) "Hide setup" else "Setup") }
             TextButton(enabled = !busy, onClick = {
                 turns = emptyList(); draft = ""; pending = ""; feedback = ""; selected = emptySet()
             }) { Text("New chat") }
         }
+        OutlinedButton(enabled = !busy && !importingKey, modifier = Modifier.fillMaxWidth(), onClick = {
+            importingKey = true
+            scope.launch {
+                try {
+                    val stored = withContext(Dispatchers.IO) { CodingKeyStore.load(context) }
+                    if (stored.isNotBlank()) {
+                        key = stored
+                        savedKey = true
+                        settings = false
+                        feedback = "Saved local key loaded. Ready to send."
+                    } else {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val candidate = clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                        if (candidate.matches(Regex("[A-Za-z0-9._-]{16,128}"))) {
+                            key = candidate
+                            savedKey = false
+                            settings = false
+                            feedback = "Key loaded from clipboard. Send a message to verify and save."
+                        } else {
+                            settings = true
+                            feedback = "No saved key found. Copy the key from Termux or import its text file."
+                        }
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    settings = true
+                    feedback = "Could not retrieve key. Use manual setup or import."
+                } finally { importingKey = false }
+            }
+        }) { Text("✓ Get local API key") }
         if (settings) {
             Column(Modifier.fillMaxWidth().background(ZdColors.Bg, RoundedCornerShape(12.dp)).padding(8.dp)) {
                 Text("Qwen2.5-Coder 1.5B • 127.0.0.1:8766", color = ZdColors.Text2)
-                OutlinedTextField(value = key, onValueChange = { key = it.trim().take(128) },
-                    enabled = !busy, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                OutlinedTextField(value = key, onValueChange = { key = it.trim().take(128); savedKey = false },
+                    enabled = !busy && !importingKey, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Local API key") }, visualTransformation = PasswordVisualTransformation())
                 Text("A working key is saved automatically after the first successful response.", style = ZdType.Caption, color = ZdColors.Text2)
+                OutlinedButton(enabled = !busy && !importingKey, modifier = Modifier.fillMaxWidth(),
+                    onClick = { keyPicker.launch(arrayOf("text/*", "application/octet-stream")) }) { Text("Import key file") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(enabled = keyValid && !busy, onClick = {
-                        feedback = if (runCatching { CodingKeyStore.save(context, key) }.isSuccess)
-                            "Key saved on device." else "Could not save key."
+                    TextButton(enabled = keyValid && !busy && !importingKey, onClick = {
+                        feedback = if (runCatching { CodingKeyStore.save(context, key) }.isSuccess) {
+                            savedKey = true; settings = false; "Key saved on device."
+                        } else "Could not save key."
                     }) { Text("Remember key") }
-                    TextButton(enabled = !busy, onClick = {
-                        key = ""
+                    TextButton(enabled = !busy && !importingKey, onClick = {
+                        key = ""; savedKey = false
                         feedback = if (runCatching { CodingKeyStore.clear(context) }.isSuccess)
                             "Key removed." else "Could not remove key."
                     }) { Text("Forget key") }
@@ -148,7 +227,7 @@ fun LocalChatScreen() {
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(1800) },
                 enabled = !busy, modifier = Modifier.weight(1f), maxLines = 4,
                 placeholder = { Text("Message Qwen…") })
-            Button(enabled = !busy && keyValid && draft.isNotBlank() && draft.length + preview.length <= 2400, onClick = {
+            Button(enabled = !busy && !importingKey && keyValid && draft.isNotBlank() && draft.length + preview.length <= 2400, onClick = {
                 val originalDraft = draft.trim()
                 val livePreview = DiagnosticBridge.preview(DiagnosticBridge.snapshots.value.filter { it.source in selected }, android.os.SystemClock.elapsedRealtime())
                 val request = originalDraft + (if (livePreview.isBlank()) "" else "\n\nSelected diagnostics:\n" + livePreview)
@@ -163,7 +242,7 @@ fun LocalChatScreen() {
                         val answer = withContext(Dispatchers.IO) { generateCode(messages, token, 384, generalChat = true) }
                         turns = CodingConversation.append(turns, CodingTurn(request, answer))
                         val saved = withContext(Dispatchers.IO) { CodingKeyStore.rememberAfterSuccess(context, token) }
-                        if (saved) { settings = false; feedback = "Key saved securely on device." }
+                        if (saved) { savedKey = true; settings = false; feedback = "Key saved securely on device." }
                         else feedback = "Response received; could not save key."
                         selected = emptySet()
                     } catch (cancel: CancellationException) {
