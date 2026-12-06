@@ -54,6 +54,7 @@ fun LocalChatScreen() {
     var feedback by remember { mutableStateOf("") }
     var importingKey by remember { mutableStateOf(false) }
     var savedKey by remember { mutableStateOf(key.isNotBlank()) }
+    var agentMode by remember { mutableStateOf(false) }
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !busy && !importingKey) {
             importingKey = true
@@ -188,7 +189,11 @@ fun LocalChatScreen() {
             }
         }
 
-        if (settings && fresh.isNotEmpty()) {
+        FilterChip(selected = agentMode, enabled = !busy && !importingKey,
+            onClick = { agentMode = !agentMode }, label = { Text("Agent tools") })
+        if (agentMode) Text("Qwen chooses one read-only function: module info, shared results, Wi-Fi ratio or combined review. Select diagnostic results to grant access. Question limit: 800 UTF-8 bytes.",
+            style = ZdType.Caption, color = ZdColors.Text2)
+        if ((settings || agentMode) && fresh.isNotEmpty()) {
             Text("Attach shared diagnostics (optional)", style = ZdType.Caption, color = ZdColors.Text2)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 fresh.take(4).forEach { snapshot ->
@@ -227,9 +232,12 @@ fun LocalChatScreen() {
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(1800) },
                 enabled = !busy, modifier = Modifier.weight(1f), maxLines = 4,
                 placeholder = { Text("Message Qwen…") })
-            Button(enabled = !busy && !importingKey && keyValid && draft.isNotBlank() && draft.length + preview.length <= 2400, onClick = {
+            Button(enabled = !busy && !importingKey && keyValid && draft.isNotBlank() && draft.length + preview.length <= 2400 && (!agentMode || draft.toByteArray(Charsets.UTF_8).size <= 800), onClick = {
                 val originalDraft = draft.trim()
-                val livePreview = DiagnosticBridge.preview(DiagnosticBridge.snapshots.value.filter { it.source in selected }, android.os.SystemClock.elapsedRealtime())
+                val snapshotTime = android.os.SystemClock.elapsedRealtime()
+                val allowedSnapshots = DiagnosticBridge.fresh(DiagnosticBridge.snapshots.value.filter { it.source in selected }, snapshotTime)
+                val livePreview = DiagnosticBridge.preview(allowedSnapshots, snapshotTime)
+                val research = agentMode
                 val request = originalDraft + (if (livePreview.isBlank()) "" else "\n\nSelected diagnostics:\n" + livePreview)
                 val token = key
                 val messages = CodingConversation.messages(turns, request, true)
@@ -239,7 +247,27 @@ fun LocalChatScreen() {
                 feedback = ""
                 scope.launch {
                     try {
-                        val answer = withContext(Dispatchers.IO) { generateCode(messages, token, 384, generalChat = true) }
+                        val answer = if (research) {
+                            feedback = "Agent: choosing a module function…"
+                            val matched = AgentCore.match(originalDraft, CodingModules.all.map { AgentCore.Candidate(it.route, it.name) })
+                            val wifi = allowedSnapshots.firstOrNull { it.source == DiagnosticSource.WIFI }?.values
+                            val plan = withContext(Dispatchers.IO) {
+                                generateCode(listOf(CodingMessage("user", AgentCore.planner(originalDraft, matched, livePreview.isNotBlank(), wifi != null))),
+                                    token, 32, generalChat = true)
+                            }
+                            val action = AgentCore.parse(plan)
+                            feedback = "Agent: " + action.name.lowercase().replace('_', ' ')
+                            val evidence = withContext(Dispatchers.IO) {
+                                AgentCore.execute(action, matched, { candidate ->
+                                    CodingModules.find(candidate.route)?.let { CodingModules.snapshot(context, it) } ?: "Module metadata unavailable."
+                                }, livePreview, wifi)
+                            }
+                            val prompt = AgentCore.answerPrompt(originalDraft, evidence)
+                            val response = withContext(Dispatchers.IO) {
+                                generateCode(listOf(CodingMessage("user", prompt)), token, 384, generalChat = true)
+                            }
+                            "Agent function: " + action.name + "\n\n" + response
+                        } else withContext(Dispatchers.IO) { generateCode(messages, token, 384, generalChat = true) }
                         turns = CodingConversation.append(turns, CodingTurn(request, answer))
                         val saved = withContext(Dispatchers.IO) { CodingKeyStore.rememberAfterSuccess(context, token) }
                         if (saved) { savedKey = true; settings = false; feedback = "Key saved securely on device." }
